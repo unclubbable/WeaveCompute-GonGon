@@ -1,0 +1,79 @@
+# ===== 本地规划 / 说明文档（勿上传）=====
+doc/
+**/doc/
+推送文档.md
+**/推送文档.md
+_commit_msg.txt
+_msg.txt
+
+# ===== SQL 脚本（库内可能含 key/网关等演示数据，勿上传）=====
+sql/
+**/sql/
+*.sql
+
+# ===== 私密配置：中间件地址 / 密码 / Key（勿提交）=====
+.env
+.env.local
+.env.*.local
+**/.env
+**/.env.local
+**/.env.*.local
+**/application-local.yml
+**/application-secret.yml
+**/bootstrap-local.yml
+**/local-secrets.*
+**/secrets.*
+APIKEY
+**/APIKEY
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
+# 常见本机覆盖配置（真实 mysql/redis/nacos/mq 地址密码）
+**/application-local.yaml
+**/*-local.properties
+**/nacos-local.*
+**/redis-local.*
+**/mysql-local.*
+**/mq-local.*
+
+# ===== IDE / OS =====
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.swp
+*.log
+
+# ===== Java / Maven =====
+**/target/
+**/.mvn/wrapper/maven-wrapper.jar
+
+# ===== Node / 前端构建产物 =====
+**/node_modules/
+**/dist/
+**/unpackage/
+**/.hbuilderx/
+**/dist/cache/
+
+# ===== Python / Agent（后期）=====
+agent/.venv/
+agent/__pycache__/
+agent/**/__pycache__/
+agent/**/*.py[cod]
+agent/.env
+agent/.env.*
+agent/data/
+agent/*.db
+agent/*.sqlite
+agent/*.sqlite3
+
+# ===== 杂项 =====
+*.class
+*.jar
+!**/gradle-wrapper.jar
+*.tmp
+*.bak
