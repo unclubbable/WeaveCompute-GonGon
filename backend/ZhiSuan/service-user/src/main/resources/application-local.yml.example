@@ -1,0 +1,19 @@
+# 复制为 application-local.yml（已 gitignore）。
+# 由 application.yml 的 optional:classpath:application-local.yml 自动加载，无需再开 local profile。
+
+spring:
+  datasource:
+    user:
+      password: CHANGE_ME
+    bill:
+      password: CHANGE_ME
+  redis:
+    password: CHANGE_ME
+
+zhishuan:
+  jwt:
+    secret: CHANGE_ME
+
+aliyun:
+  accessKeyId: CHANGE_ME
+  accessKeySecret: CHANGE_ME
