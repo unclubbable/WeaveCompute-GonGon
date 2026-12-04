@@ -1,0 +1,46 @@
+server:
+  port: 8081
+
+spring:
+  config:
+    import: optional:classpath:application-local.yml
+  application:
+    name: service-user
+  datasource:
+    user:
+      url: jdbc:mysql://192.168.220.130:3303/zhishuan_user?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      username: root
+      password: CHANGE_ME
+      driver-class-name: com.mysql.cj.jdbc.Driver
+    bill:
+      url: jdbc:mysql://192.168.220.130:3303/zhishuan_bill?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      username: root
+      password: CHANGE_ME
+      driver-class-name: com.mysql.cj.jdbc.Driver
+  # 验证码等后续改 Redis 时启用；本期仍用内存，先把地址钉死
+  redis:
+    host: 192.168.220.130
+    port: 6379
+    password: CHANGE_ME
+    database: 0
+
+zhishuan:
+  jwt:
+    secret: CHANGE_ME
+    expire-hours: 72
+  sms:
+    code-ttl-seconds: 300
+    send-interval-seconds: 60
+
+# 阿里云短信（讯家同款）；密钥写 application-local.yml
+aliyun:
+  accessKeyId: CHANGE_ME
+  accessKeySecret: CHANGE_ME
+  signName: 云渚科技验证平台
+  templateCode: "100001"
+  endpoint: dypnsapi.aliyuncs.com
+
+logging:
+  level:
+    com.zhishuan.user: INFO
+    com.zhishuan.common.sms: INFO

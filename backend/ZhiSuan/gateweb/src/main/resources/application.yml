@@ -1,16 +1,21 @@
-# 端口对应文档占位名 gatewayPort
 server:
   port: 8080
 
 spring:
+  config:
+    import: optional:classpath:application-local.yml
   application:
     name: gateweb
-  # Step 6 先不起 Nacos，后续加注册发现
   cloud:
     gateway:
       discovery:
         locator:
           enabled: false
+      routes:
+        - id: service-user-auth
+          uri: http://127.0.0.1:8081
+          predicates:
+            - Path=/api/auth/**
 
 management:
   endpoints:
