@@ -1,7 +1,9 @@
 package com.zhishuan.user.web;
 
 import com.zhishuan.common.result.Result;
+import com.zhishuan.user.service.AdminService;
 import com.zhishuan.user.service.AuthService;
+import com.zhishuan.user.web.dto.AdminLoginResponse;
 import com.zhishuan.user.web.dto.AuthTokenResponse;
 import com.zhishuan.user.web.dto.PasswordLoginRequest;
 import com.zhishuan.user.web.dto.RegisterRequest;
@@ -18,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final AdminService adminService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, AdminService adminService) {
         this.authService = authService;
+        this.adminService = adminService;
     }
 
     @PostMapping("/register")
@@ -42,5 +46,11 @@ public class AuthController {
     @PostMapping("/sms/login")
     public Result<AuthTokenResponse> smsLogin(@Validated @RequestBody SmsLoginRequest request) {
         return Result.ok(authService.loginBySms(request.getPhone(), request.getCode()));
+    }
+
+    /** 管理端登录：同一 zs_user，无管理角色则 4030 */
+    @PostMapping("/admin/login")
+    public Result<AdminLoginResponse> adminLogin(@Validated @RequestBody PasswordLoginRequest request) {
+        return Result.ok(adminService.login(request.getPhone(), request.getPassword()));
     }
 }

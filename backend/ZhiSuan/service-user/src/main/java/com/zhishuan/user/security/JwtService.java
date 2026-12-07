@@ -1,6 +1,10 @@
 package com.zhishuan.user.security;
 
+import com.zhishuan.common.exception.BusinessException;
+import com.zhishuan.common.result.ResultCode;
 import com.zhishuan.user.config.JwtProperties;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
@@ -32,5 +36,26 @@ public class JwtService {
                 .setExpiration(new Date(now + expireMillis))
                 .signWith(key, SignatureAlgorithm.HS256)
                 .compact();
+    }
+
+    public Claims parseToken(String token) {
+        try {
+            return Jwts.parserBuilder()
+                    .setSigningKey(key)
+                    .build()
+                    .parseClaimsJws(token)
+                    .getBody();
+        } catch (JwtException | IllegalArgumentException ex) {
+            throw new BusinessException(ResultCode.UNAUTHORIZED);
+        }
+    }
+
+    public long userIdFromToken(String token) {
+        Claims claims = parseToken(token);
+        try {
+            return Long.parseLong(claims.getSubject());
+        } catch (NumberFormatException ex) {
+            throw new BusinessException(ResultCode.UNAUTHORIZED);
+        }
     }
 }
