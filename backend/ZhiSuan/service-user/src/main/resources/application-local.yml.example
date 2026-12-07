@@ -13,6 +13,9 @@ spring:
 zhishuan:
   jwt:
     secret: CHANGE_ME
+  admin:
+    # 填一个已注册手机号，启动自动绑 SUPER；不需要就留空
+    bootstrap-phone: ""
 
 aliyun:
   accessKeyId: CHANGE_ME

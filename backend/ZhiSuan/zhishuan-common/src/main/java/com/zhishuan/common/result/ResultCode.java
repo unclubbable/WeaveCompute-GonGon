@@ -10,10 +10,12 @@ public enum ResultCode {
 
     PARAM_ERROR(4000, "参数错误"),
     UNAUTHORIZED(4010, "未登录或凭证无效"),
+    FORBIDDEN(4030, "无权限"),
 
     LOGIN_FAIL(4024, "手机号或密码错误"),
     SMS_CODE_ERROR(4025, "验证码错误或已过期"),
     USER_DISABLED(4026, "账号已禁用"),
+    BALANCE_NOT_ENOUGH(4031, "可用余额不足"),
 
     BUSINESS_ERROR(5000, "业务处理失败"),
     SYSTEM_ERROR(5001, "系统繁忙");

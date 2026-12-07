@@ -55,4 +55,9 @@ public class DataSourceConfig {
     public JdbcTemplate billJdbcTemplate(@Qualifier("billDataSource") DataSource dataSource) {
         return new JdbcTemplate(dataSource);
     }
+
+    @Bean
+    public PlatformTransactionManager billTransactionManager(@Qualifier("billDataSource") DataSource dataSource) {
+        return new DataSourceTransactionManager(dataSource);
+    }
 }

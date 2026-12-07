@@ -7,7 +7,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Configuration
-@EnableConfigurationProperties({JwtProperties.class, SmsProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, SmsProperties.class, AdminProperties.class})
 public class AppConfig {
 
     @Bean

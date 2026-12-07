@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.util.List;
 
 @Repository
 public class UserRepository {
@@ -40,6 +41,27 @@ public class UserRepository {
         } catch (EmptyResultDataAccessException ex) {
             return null;
         }
+    }
+
+    public UserRow findById(long userId) {
+        try {
+            return userJdbcTemplate.queryForObject(
+                    "SELECT id, phone, password_hash, nickname, status FROM zs_user WHERE id = ?",
+                    MAPPER,
+                    userId
+            );
+        } catch (EmptyResultDataAccessException ex) {
+            return null;
+        }
+    }
+
+    public List<UserRow> listUsers(int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 200));
+        return userJdbcTemplate.query(
+                "SELECT id, phone, password_hash, nickname, status FROM zs_user ORDER BY id DESC LIMIT ?",
+                MAPPER,
+                safeLimit
+        );
     }
 
     public long insert(String phone, String passwordHash, String nickname) {

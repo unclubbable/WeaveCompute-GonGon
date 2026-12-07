@@ -31,6 +31,10 @@ zhishuan:
   sms:
     code-ttl-seconds: 300
     send-interval-seconds: 60
+  admin:
+    # 本地联调：填已注册手机号，启动时自动绑 SUPER；生产勿配
+    bootstrap-phone: ""
+
 
 # 阿里云短信（讯家同款）；密钥写 application-local.yml
 aliyun:
