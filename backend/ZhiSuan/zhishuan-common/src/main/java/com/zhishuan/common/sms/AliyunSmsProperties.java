@@ -4,7 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 阿里云短信验证码配置（讯家同款思路）。真密钥放 application-local.yml。
+ * 阿里云短信验证码配置。真密钥放 application-local.yml。
  */
 @Configuration
 @ConfigurationProperties(prefix = "aliyun")

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /**
- * 公共短信验证码发送（迁自讯家 SmsVerifyCodeSender）。
+ * 公共短信验证码发送。
  */
 @Component
 public class SmsVerifyCodeSender {

@@ -21,6 +21,7 @@
         <module>zhishuan-common</module>
         <module>gateweb</module>
         <module>service-user</module>
+        <module>service-model</module>
     </modules>
 
     <properties>

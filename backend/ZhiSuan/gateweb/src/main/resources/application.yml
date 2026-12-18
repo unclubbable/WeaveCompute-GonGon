@@ -20,6 +20,10 @@ spring:
           uri: http://127.0.0.1:8081
           predicates:
             - Path=/api/admin/**
+        - id: service-model-admin
+          uri: http://127.0.0.1:8082
+          predicates:
+            - Path=/api/model/admin/**
 
 management:
   endpoints:

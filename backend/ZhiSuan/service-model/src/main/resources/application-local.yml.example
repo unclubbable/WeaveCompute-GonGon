@@ -1,0 +1,15 @@
+# 复制为 application-local.yml（已 gitignore）
+
+spring:
+  datasource:
+    model:
+      password: CHANGE_ME
+    user:
+      password: CHANGE_ME
+
+zhishuan:
+  jwt:
+    # 须与 service-user 相同，管理端同一套 token
+    secret: CHANGE_ME
+  storage:
+    local-dir: ./data/model-files

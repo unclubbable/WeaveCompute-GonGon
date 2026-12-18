@@ -1,0 +1,34 @@
+server:
+  port: 8082
+
+spring:
+  config:
+    import: optional:classpath:application-local.yml
+  application:
+    name: service-model
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+  datasource:
+    model:
+      url: jdbc:mysql://192.168.220.131:3303/zhishuan_model?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      username: root
+      password: CHANGE_ME
+      driver-class-name: com.mysql.cj.jdbc.Driver
+    user:
+      url: jdbc:mysql://192.168.220.131:3303/zhishuan_user?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      username: root
+      password: CHANGE_ME
+      driver-class-name: com.mysql.cj.jdbc.Driver
+
+zhishuan:
+  jwt:
+    secret: CHANGE_ME
+    expire-hours: 72
+  storage:
+    local-dir: ./data/model-files
+
+logging:
+  level:
+    com.zhishuan.model: INFO
