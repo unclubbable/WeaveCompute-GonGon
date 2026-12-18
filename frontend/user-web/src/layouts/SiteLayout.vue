@@ -1,185 +1,146 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { ArrowRight, Menu, Sparkles, X } from 'lucide-vue-next'
 import BrandLogo from '../components/BrandLogo.vue'
 
+const route = useRoute()
 const scrolled = ref(false)
-const openKey = ref('')
-const noticeOn = ref(true)
+const mobileOpen = ref(false)
+const bannerVisible = ref(true)
 const noticeIdx = ref(0)
-let closeTimer = 0
 let noticeTimer = 0
 
 const notices = [
   {
-    text: 'GPU 算力市场已开放 · 按机型与机房选配，按小时计费',
+    text: 'GPU 算力市场全新开放 · RTX 5090 / H100 按小时弹性租用，即开即用',
     to: '/compute',
   },
   {
-    text: '新用户注册即赠模型体验金，立刻畅享全球主流大模型!',
+    text: '新用户注册即赠 ¥6.00 体验金 · 一个 Key 畅享百余款主流大模型 API',
     to: '/register',
   },
 ]
 
 const currentNotice = computed(() => notices[noticeIdx.value % notices.length])
 
-const navMenus = [
-  {
-    key: 'compute',
-    label: '算力市场',
-    to: '/compute',
-    items: [
-      { label: '机型套餐', desc: '按 GPU / 显存选配', to: '/compute' },
-      { label: '机房分布', desc: '城市热点与机房状态', to: '/compute' },
-      { label: '实例控制', desc: '开通、启停与基础监控', to: '/console' },
-    ],
-  },
-  {
-    key: 'plaza',
-    label: '模型广场',
-    to: '/plaza',
-    items: [
-      { label: '模型目录', desc: '上架模型与能力说明', to: '/plaza' },
-      { label: '价目对比', desc: '官方价与平台价同屏', to: '/plaza' },
-      { label: '统一 Key', desc: '一家接入多家上游', to: '/console' },
-    ],
-  },
-  {
-    key: 'chat',
-    label: '模型问答',
-    to: '/chat',
-    items: [
-      { label: '开始问答', desc: '网页体验流式对话', to: '/chat' },
-      { label: '选用模型', desc: '从目录挑选可用模型', to: '/plaza' },
-    ],
-  },
-  {
-    key: 'console',
-    label: '控制台',
-    to: '/console',
-    items: [
-      { label: '账户余额', desc: '批次余额与流水', to: '/console' },
-      { label: 'API Key', desc: '统一调用密钥', to: '/console' },
-      { label: '算力订单', desc: '实例与租用记录', to: '/compute' },
-    ],
-  },
-  {
-    key: 'docs',
-    label: '文档',
-    to: '/docs',
-    items: [
-      { label: 'API 文档', desc: 'OpenAI 兼容接入', to: '/docs' },
-      { label: '算力指南', desc: '下单与环境说明', to: '/docs' },
-      { label: 'Agent 说明', desc: '客户端即将推出', to: '/docs' },
-    ],
-  },
+const navLinks = [
+  { label: '算力市场', to: '/compute' },
+  { label: '模型广场', to: '/plaza' },
+  { label: '模型体验', to: '/chat' },
+  { label: 'Weave Agent', to: '/#agent', badge: 'Soon' },
+  { label: '控制台', to: '/console' },
+  { label: '文档', to: '/docs' },
 ]
 
 function onScroll() {
-  scrolled.value = window.scrollY > 8
+  scrolled.value = window.scrollY > 12
 }
 
-function openMenu(key) {
-  window.clearTimeout(closeTimer)
-  openKey.value = key
+function onKeydown(e) {
+  if (e.key === 'Escape') {
+    mobileOpen.value = false
+  }
 }
 
-function scheduleClose() {
-  window.clearTimeout(closeTimer)
-  closeTimer = window.setTimeout(() => {
-    openKey.value = ''
-  }, 120)
-}
+watch(
+  () => route.fullPath,
+  () => {
+    mobileOpen.value = false
+  }
+)
 
 onMounted(() => {
   onScroll()
   window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('keydown', onKeydown)
   noticeTimer = window.setInterval(() => {
     noticeIdx.value = (noticeIdx.value + 1) % notices.length
-  }, 4200)
+  }, 4600)
 })
 
 onUnmounted(() => {
   window.removeEventListener('scroll', onScroll)
-  window.clearTimeout(closeTimer)
+  window.removeEventListener('keydown', onKeydown)
   window.clearInterval(noticeTimer)
 })
 </script>
 
 <template>
   <div class="site">
-    <div v-if="noticeOn" class="notice">
-      <div class="notice__viewport">
-        <Transition name="notice-slide">
-          <RouterLink
-            :key="noticeIdx"
-            class="notice__link"
-            :to="currentNotice.to"
-          >
-            <span class="notice__dot" aria-hidden="true" />
-            {{ currentNotice.text }}
-            <span class="notice__go" aria-hidden="true">→</span>
+    <div v-if="bannerVisible" class="promo-bar">
+      <div class="promo-bar__track">
+        <Transition name="promo-swap" mode="out-in">
+          <RouterLink :key="noticeIdx" class="promo-bar__link" :to="currentNotice.to">
+            <Sparkles :size="13" class="promo-bar__ico" aria-hidden="true" />
+            <span>{{ currentNotice.text }}</span>
+            <ArrowRight :size="13" class="promo-bar__arrow" aria-hidden="true" />
           </RouterLink>
         </Transition>
       </div>
-      <button type="button" class="notice__close" aria-label="关闭公告" @click="noticeOn = false">
-        ×
+      <button
+        type="button"
+        class="promo-bar__close"
+        aria-label="关闭顶部公告"
+        @click="bannerVisible = false"
+      >
+        <X :size="14" />
       </button>
     </div>
 
-    <header class="nav" :class="{ 'is-scrolled': scrolled }">
+    <header class="nav" :class="{ 'is-scrolled': scrolled, 'is-open': mobileOpen }">
       <div class="nav__inner">
-        <RouterLink class="brand" to="/" aria-label="WeaveCompute 首页">
+        <RouterLink class="brand" to="/" aria-label="WeaveCompute Home">
           <BrandLogo :size="26" />
-          <span class="brand__text">WeaveCompute</span>
         </RouterLink>
 
         <nav class="nav__links" aria-label="主导航">
-          <div
-            v-for="menu in navMenus"
-            :key="menu.key"
-            class="nav__dropdown"
-            @mouseenter="openMenu(menu.key)"
-            @mouseleave="scheduleClose"
-            @focusin="openMenu(menu.key)"
-            @focusout="scheduleClose"
+          <RouterLink
+            v-for="item in navLinks"
+            :key="item.to"
+            class="nav__item"
+            :to="item.to"
           >
-            <RouterLink class="nav__item" :to="menu.to" :aria-expanded="openKey === menu.key">
-              {{ menu.label }}
-              <svg class="nav__chev" viewBox="0 0 12 12" aria-hidden="true">
-                <path
-                  d="M2.5 4.5L6 8l3.5-3.5"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </RouterLink>
-            <div
-              class="nav__menu"
-              :class="{ 'is-open': openKey === menu.key }"
-              role="menu"
-              @mouseenter="openMenu(menu.key)"
-              @mouseleave="scheduleClose"
-            >
-              <RouterLink
-                v-for="item in menu.items"
-                :key="item.label"
-                class="nav__menu-item"
-                role="menuitem"
-                :to="item.to"
-              >
-                <strong>{{ item.label }}</strong>
-                <span>{{ item.desc }}</span>
-              </RouterLink>
-            </div>
-          </div>
+            <span>{{ item.label }}</span>
+            <span v-if="item.badge" class="nav__badge">{{ item.badge }}</span>
+          </RouterLink>
         </nav>
 
         <div class="nav__actions">
           <RouterLink class="nav__login" to="/login">登录</RouterLink>
-          <RouterLink class="nav__cta" to="/register">注册 / 领 6 元</RouterLink>
+          <RouterLink class="nav__cta" to="/register">免费注册</RouterLink>
+        </div>
+
+        <button
+          type="button"
+          class="nav__toggle"
+          :aria-expanded="mobileOpen"
+          aria-controls="mobile-nav"
+          aria-label="切换导航菜单"
+          @click="mobileOpen = !mobileOpen"
+        >
+          <X v-if="mobileOpen" :size="20" :stroke-width="2" />
+          <Menu v-else :size="20" :stroke-width="2" />
+        </button>
+      </div>
+
+      <div v-show="mobileOpen" id="mobile-nav" class="mobile-drawer">
+        <nav class="mobile-drawer__links" aria-label="移动端导航">
+          <RouterLink
+            v-for="item in navLinks"
+            :key="item.to"
+            class="mobile-drawer__item"
+            :to="item.to"
+          >
+            <span>{{ item.label }}</span>
+            <span v-if="item.badge" class="nav__badge">{{ item.badge }}</span>
+          </RouterLink>
+        </nav>
+        <div class="mobile-drawer__actions">
+          <RouterLink class="mobile-drawer__btn mobile-drawer__btn--ghost" to="/login">登录</RouterLink>
+          <RouterLink class="mobile-drawer__btn mobile-drawer__btn--primary" to="/register">
+            免费注册领 ¥6
+          </RouterLink>
         </div>
       </div>
     </header>
@@ -190,19 +151,37 @@ onUnmounted(() => {
 
     <footer class="footer">
       <div class="footer__inner">
-        <div class="footer__brand-row">
-          <BrandLogo :size="26" :animated="false" />
-          <div class="footer__brand">WeaveCompute</div>
+        <div class="footer__brand-col">
+          <RouterLink class="footer__brand-row" to="/">
+            <BrandLogo :size="26" variant="dark" />
+          </RouterLink>
+          <p class="footer__summary">
+            统一 AI 模型网关与弹性 GPU 算力云平台。一个 Key 接入全球主流模型，按需调度多城算力集群。
+          </p>
         </div>
-        <div class="footer__links">
-          <RouterLink to="/plaza">模型广场</RouterLink>
-          <RouterLink to="/chat">模型问答</RouterLink>
-          <RouterLink to="/compute">算力市场</RouterLink>
-          <RouterLink to="/console">控制台</RouterLink>
-          <RouterLink to="/docs">文档中心</RouterLink>
-          <span class="muted">Agent 客户端 · 即将推出</span>
+
+        <div class="footer__cols">
+          <div class="footer__group">
+            <h3>核心产品</h3>
+            <RouterLink to="/compute">GPU 算力市场</RouterLink>
+            <RouterLink to="/plaza">AI 模型广场</RouterLink>
+            <RouterLink to="/chat">网页模型体验</RouterLink>
+            <RouterLink to="/#agent">Weave Agent（即将发布）</RouterLink>
+          </div>
+          <div class="footer__group">
+            <h3>开发者中心</h3>
+            <RouterLink to="/console">控制台总览</RouterLink>
+            <RouterLink to="/docs">API 接入文档</RouterLink>
+            <RouterLink to="/register">领取 ¥6.00 体验金</RouterLink>
+          </div>
         </div>
-        <p class="footer__copy">© {{ new Date().getFullYear() }} WeaveCompute · 模型与算力统一入口</p>
+      </div>
+
+      <div class="footer__bottom">
+        <div class="footer__bottom-inner">
+          <span>© {{ new Date().getFullYear() }} WeaveCompute · All Rights Reserved</span>
+          <span>Elastic GPU Cloud & Unified Model Gateway</span>
+        </div>
       </div>
     </footer>
   </div>
@@ -219,123 +198,112 @@ main {
   flex: 1;
 }
 
-.notice {
+.promo-bar {
   position: relative;
   z-index: 60;
+  height: 34px;
+  padding: 0 40px;
+  background: linear-gradient(90deg, #091326 0%, #11244d 50%, #091326 100%);
+  color: #e2e8f0;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 28px;
-  padding: 0 36px;
-  background: #0a0a0a;
-  color: #f5f5f5;
+  border-bottom: 1px solid rgba(96, 165, 250, 0.18);
+}
+
+.promo-bar__track {
+  width: 100%;
+  max-width: 960px;
+  display: flex;
+  justify-content: center;
   overflow: hidden;
 }
 
-.notice__viewport {
-  position: relative;
-  width: min(920px, 100%);
-  height: 100%;
-  overflow: hidden;
-}
-
-.notice__link {
-  position: absolute;
-  inset: 0;
+.promo-bar__link {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0 12px;
+  gap: 8px;
   font-size: 0.78rem;
   font-weight: 500;
-  letter-spacing: 0.01em;
-  color: inherit;
   white-space: nowrap;
-  transition: opacity 0.18s ease;
+  transition: color 0.15s ease;
 }
 
-.notice__link:hover {
-  opacity: 0.88;
+.promo-bar__link:hover {
+  color: #ffffff;
 }
 
-/* 从上往下：旧条文滑出下方，新条文从上方落入 */
-.notice-slide-enter-active,
-.notice-slide-leave-active {
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
-}
-
-.notice-slide-enter-from {
-  transform: translateY(-100%);
-  opacity: 0;
-}
-
-.notice-slide-enter-to,
-.notice-slide-leave-from {
-  transform: translateY(0);
-  opacity: 1;
-}
-
-.notice-slide-leave-to {
-  transform: translateY(100%);
-  opacity: 0;
-}
-
-.notice__dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.2);
+.promo-bar__ico {
+  color: #38bdf8;
   flex-shrink: 0;
 }
 
-.notice__go {
-  opacity: 0.7;
+.promo-bar__arrow {
+  color: #93c5fd;
+  transition: transform 0.2s ease;
 }
 
-.notice__close {
+.promo-bar__link:hover .promo-bar__arrow {
+  transform: translateX(3px);
+}
+
+.promo-bar__close {
   position: absolute;
-  right: 10px;
+  right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
-  color: rgba(245, 245, 245, 0.7);
-  font-size: 1rem;
-  line-height: 1;
+  color: rgba(226, 232, 240, 0.65);
+  display: grid;
+  place-items: center;
   cursor: pointer;
 }
 
-.notice__close:hover {
+.promo-bar__close:hover {
   background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  color: #ffffff;
+}
+
+.promo-swap-enter-active,
+.promo-swap-leave-active {
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.promo-swap-enter-from {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.promo-swap-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
 }
 
 .nav {
   position: sticky;
   top: 0;
   z-index: 50;
-  height: 64px;
-  background: rgba(255, 255, 255, 0.92);
-  border-bottom: 1px solid transparent;
-  backdrop-filter: blur(14px);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  background: rgba(255, 255, 255, 0.85);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  backdrop-filter: blur(16px);
+  transition: background 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
-.nav.is-scrolled {
-  background: rgba(255, 255, 255, 0.98);
-  border-bottom-color: rgba(11, 42, 82, 0.08);
-  box-shadow: 0 1px 0 rgba(11, 42, 82, 0.03);
+.nav.is-scrolled,
+.nav.is-open {
+  background: rgba(255, 255, 255, 0.96);
+  border-bottom-color: var(--zs-border);
+  box-shadow: 0 4px 20px rgba(9, 19, 38, 0.04);
 }
 
 .nav__inner {
-  max-width: 1200px;
+  max-width: var(--zs-max);
   margin: 0 auto;
-  height: 100%;
+  height: var(--zs-nav-h);
   padding: 0 28px;
   display: flex;
   align-items: center;
@@ -345,219 +313,276 @@ main {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
   flex-shrink: 0;
-}
-
-.brand__text {
-  font-family: var(--zs-font-display);
-  font-weight: 700;
-  font-size: 1.05rem;
-  letter-spacing: -0.035em;
-  color: var(--zs-deep);
-  line-height: 1;
 }
 
 .nav__links {
   display: flex;
   align-items: center;
-  gap: 2px;
+  justify-content: center;
+  gap: 6px;
   flex: 1;
   min-width: 0;
-  justify-content: flex-start;
-}
-
-.nav__dropdown {
-  position: relative;
 }
 
 .nav__item {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 40px;
+  height: 36px;
   padding: 0 12px;
-  color: #4b5c73;
-  font-size: 0.95rem;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  transition: color 0.16s ease;
-}
-
-.nav__item:hover,
-.nav__dropdown:hover .nav__item,
-.nav__item.router-link-active {
-  color: var(--zs-deep);
-}
-
-.nav__item.router-link-active {
-  font-weight: 650;
-}
-
-.nav__chev {
-  width: 10px;
-  height: 10px;
-  opacity: 0.55;
-  transition: transform 0.16s ease, opacity 0.16s ease;
-}
-
-.nav__dropdown:hover .nav__chev,
-.nav__item[aria-expanded='true'] .nav__chev {
-  opacity: 0.9;
-  transform: rotate(180deg);
-}
-
-.nav__menu {
-  position: absolute;
-  top: calc(100% - 2px);
-  left: 0;
-  min-width: 228px;
-  padding: 8px;
-  border-radius: 12px;
-  background: #fff;
-  border: 1px solid rgba(11, 42, 82, 0.08);
-  box-shadow: 0 16px 40px rgba(11, 42, 82, 0.12);
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(6px);
-  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
-  z-index: 60;
-}
-
-.nav__menu.is-open {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-}
-
-.nav__menu-item {
-  display: grid;
-  gap: 2px;
-  padding: 10px 12px;
   border-radius: 8px;
-  color: var(--zs-text);
-  transition: background 0.14s ease;
+  color: var(--zs-text-secondary);
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: color 0.15s ease, background 0.15s ease;
 }
 
-.nav__menu-item strong {
-  font-size: 0.92rem;
-  font-weight: 650;
-  color: var(--zs-deep);
+.nav__item:hover {
+  color: var(--zs-accent);
+  background: rgba(37, 99, 235, 0.06);
 }
 
-.nav__menu-item span {
-  font-size: 0.8rem;
-  color: var(--zs-text-muted);
-  line-height: 1.4;
+.nav__item.router-link-active {
+  color: var(--zs-accent);
+  background: rgba(37, 99, 235, 0.09);
 }
 
-.nav__menu-item:hover {
-  background: rgba(59, 130, 246, 0.06);
+.nav__badge {
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--zs-accent-ice);
+  color: var(--zs-accent-mid);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .nav__actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
-  margin-left: auto;
 }
 
 .nav__login {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  padding: 0 12px;
-  color: #4b5c73;
-  font-size: 0.94rem;
-  font-weight: 500;
-  transition: color 0.16s ease;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  color: var(--zs-text-secondary);
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: color 0.15s ease, background 0.15s ease;
 }
 
 .nav__login:hover {
-  color: var(--zs-deep);
+  color: var(--zs-text);
+  background: rgba(9, 19, 38, 0.05);
 }
 
 .nav__cta {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  padding: 0 16px;
-  border-radius: 8px;
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 9px;
   background: var(--zs-deep);
-  color: #fff;
-  font-size: 0.9rem;
-  font-weight: 650;
-  letter-spacing: 0.01em;
-  transition: background 0.16s ease;
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 600;
+  transition: background 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .nav__cta:hover {
-  background: #0e3a6e;
+  background: var(--zs-accent);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.25);
 }
 
-.footer {
-  margin-top: 0;
-  background: var(--zs-deep);
-  color: #d7e6ff;
+.nav__toggle {
+  display: none;
+  margin-left: auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  border: 1px solid var(--zs-border);
+  background: var(--zs-surface);
+  color: var(--zs-deep);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
 }
 
-.footer__inner {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 40px 28px 32px;
+.mobile-drawer {
+  display: none;
+  padding: 12px 20px 20px;
+  border-top: 1px solid var(--zs-border);
+  background: var(--zs-surface);
+}
+
+.mobile-drawer__links {
   display: grid;
-  gap: 16px;
+  gap: 4px;
 }
 
-.footer__brand-row {
+.mobile-drawer__item {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--zs-text);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.mobile-drawer__item:hover,
+.mobile-drawer__item.router-link-active {
+  background: var(--zs-bg-soft);
+  color: var(--zs-accent);
+}
+
+.mobile-drawer__actions {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--zs-border);
+  display: grid;
+  grid-template-columns: 1fr 2fr;
   gap: 10px;
 }
 
-.footer__brand {
-  font-family: var(--zs-font-display);
-  font-weight: 700;
-  font-size: 1.1rem;
-  letter-spacing: -0.03em;
-  color: #fff;
+.mobile-drawer__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  border-radius: 9px;
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 
-.footer__links {
+.mobile-drawer__btn--ghost {
+  border: 1px solid var(--zs-border-strong);
+  color: var(--zs-deep);
+}
+
+.mobile-drawer__btn--primary {
+  background: var(--zs-accent);
+  color: #ffffff;
+}
+
+.footer {
+  background: var(--zs-deep);
+  color: #dbeafe;
+}
+
+.footer__inner {
+  max-width: var(--zs-max);
+  margin: 0 auto;
+  padding: 52px 28px 38px;
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 40px;
+}
+
+.footer__brand-row {
+  display: inline-flex;
+  align-items: center;
+}
+
+.footer__summary {
+  margin: 16px 0 0;
+  max-width: 24rem;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: rgba(219, 234, 254, 0.72);
+}
+
+.footer__cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.footer__group {
   display: flex;
-  gap: 18px;
-  flex-wrap: wrap;
-  color: rgba(215, 230, 255, 0.86);
-  font-weight: 500;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.footer__links a:hover {
-  color: #fff;
+.footer__group h3 {
+  margin: 0 0 4px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #ffffff;
 }
 
-.muted {
-  opacity: 0.72;
-}
-
-.footer__copy {
-  margin: 8px 0 0;
+.footer__group a {
   font-size: 0.88rem;
-  opacity: 0.62;
+  color: rgba(219, 234, 254, 0.74);
+  transition: color 0.15s ease;
+}
+
+.footer__group a:hover {
+  color: #ffffff;
+}
+
+.footer__bottom {
+  border-top: 1px solid rgba(219, 234, 254, 0.12);
+}
+
+.footer__bottom-inner {
+  max-width: var(--zs-max);
+  margin: 0 auto;
+  padding: 18px 28px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.8rem;
+  color: rgba(219, 234, 254, 0.58);
 }
 
 @media (max-width: 960px) {
-  .nav__links {
+  .promo-bar {
+    padding: 0 36px 0 14px;
+  }
+
+  .promo-bar__link span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .nav__inner {
+    padding: 0 20px;
+  }
+
+  .nav__links,
+  .nav__actions {
     display: none;
   }
 
-  .notice__link {
-    font-size: 0.72rem;
-    white-space: normal;
-    text-align: center;
-    line-height: 1.25;
+  .nav__toggle {
+    display: inline-flex;
+  }
+
+  .mobile-drawer {
+    display: block;
+  }
+
+  .footer__inner {
+    grid-template-columns: 1fr;
+    padding: 38px 20px 30px;
+    gap: 28px;
+  }
+
+  .footer__bottom-inner {
+    padding: 16px 20px;
   }
 }
 </style>

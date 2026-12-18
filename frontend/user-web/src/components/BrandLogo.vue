@@ -1,44 +1,87 @@
 <script setup>
 defineProps({
-  size: { type: Number, default: 28 },
-  animated: { type: Boolean, default: false },
+  size: { type: Number, default: 26 },
+  variant: { type: String, default: 'light' },
+  showText: { type: Boolean, default: true },
 })
 </script>
 
 <template>
-  <!-- 克制标：浅底描边方块 + 细织线，不抢字号 -->
-  <span class="logo" :style="{ '--s': size + 'px' }" aria-hidden="true">
-    <svg :width="size" :height="size" viewBox="0 0 64 64" fill="none">
-      <rect x="8" y="8" width="48" height="48" rx="10" fill="#F4F8FD" stroke="#1A5BB8" stroke-width="2.5" />
+  <span class="wc-brand" :class="`wc-brand--${variant}`">
+    <svg
+      class="wc-brand__glyph"
+      :width="size"
+      :height="size"
+      viewBox="0 0 36 32"
+      fill="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="wc-ribbon-a" x1="2" y1="4" x2="34" y2="28" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" :stop-color="variant === 'dark' ? '#60A5FA' : '#2563EB'" />
+          <stop offset="100%" :stop-color="variant === 'dark' ? '#22D3EE' : '#0EA5E9'" />
+        </linearGradient>
+        <linearGradient id="wc-ribbon-b" x1="34" y1="4" x2="6" y2="28" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" :stop-color="variant === 'dark' ? '#E2E8F0' : '#0A192F'" />
+          <stop offset="100%" :stop-color="variant === 'dark' ? '#93C5FD' : '#1E40AF'" />
+        </linearGradient>
+      </defs>
       <path
-        d="M20 40 C27 28 37 28 44 40"
-        stroke="#1A5BB8"
-        stroke-width="3"
+        d="M3.5 7.5L10.5 24.5L16.5 11L22.5 24.5L29.5 7.5"
+        stroke="url(#wc-ribbon-b)"
+        stroke-width="3.2"
         stroke-linecap="round"
-        fill="none"
+        stroke-linejoin="round"
       />
       <path
-        d="M22 33 C28 25 36 25 42 33"
-        stroke="#3B82F6"
-        stroke-width="2.5"
+        d="M9 7.5L15 21.5L21 9L27 21.5L32.5 7.5"
+        stroke="url(#wc-ribbon-a)"
+        stroke-width="2.4"
         stroke-linecap="round"
-        fill="none"
-        opacity="0.85"
+        stroke-linejoin="round"
       />
-      <circle cx="32" cy="29" r="2.8" fill="#1A5BB8" />
     </svg>
+    <span v-if="showText" class="wc-brand__wordmark">
+      <span class="wc-brand__weave">Weave</span><span class="wc-brand__compute">Compute</span>
+    </span>
   </span>
 </template>
 
 <style scoped>
-.logo {
+.wc-brand {
   display: inline-flex;
-  width: var(--s);
-  height: var(--s);
+  align-items: center;
+  gap: 9px;
+  user-select: none;
   flex-shrink: 0;
 }
 
-.logo svg {
+.wc-brand__glyph {
   display: block;
+  flex-shrink: 0;
+}
+
+.wc-brand__wordmark {
+  font-family: var(--zs-font-display);
+  font-size: 1.12rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.wc-brand--light .wc-brand__weave {
+  color: #091326;
+}
+
+.wc-brand--light .wc-brand__compute {
+  color: #2563eb;
+}
+
+.wc-brand--dark .wc-brand__weave {
+  color: #ffffff;
+}
+
+.wc-brand--dark .wc-brand__compute {
+  color: #60a5fa;
 }
 </style>

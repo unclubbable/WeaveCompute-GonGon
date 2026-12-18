@@ -1,24 +1,43 @@
 :root {
-  --zs-bg: #f5f8fc;
-  --zs-bg-soft: #eef3fa;
+  --zs-bg: #f6f9fe;
+  --zs-bg-soft: #ecf3fd;
   --zs-surface: #ffffff;
-  --zs-text: #0b1f3a;
-  --zs-text-muted: #5a6b82;
-  --zs-accent: #3b82f6;
-  --zs-accent-mid: #1a5bb8;
-  --zs-accent-ice: #93c5fd;
-  --zs-deep: #0b2a52;
-  --zs-success: #2bb3a3;
-  --zs-warn: #d4a017;
-  --zs-danger: #d64545;
-  --zs-border: rgba(26, 91, 184, 0.12);
-  --zs-font-display: "Space Grotesk", "DIN Alternate", "PingFang SC", sans-serif;
-  --zs-font-body: "IBM Plex Sans", "Source Han Sans SC", "PingFang SC", sans-serif;
-  --zs-font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --zs-shadow-soft: 0 18px 40px rgba(11, 42, 82, 0.08);
-  --zs-radius: 6px;
+  --zs-surface-subtle: #f8fbff;
+
+  --zs-text: #091326;
+  --zs-text-secondary: #334155;
+  --zs-text-muted: #5b6b82;
+
+  --zs-accent: #2563eb;
+  --zs-accent-bright: #3b82f6;
+  --zs-accent-mid: #1d4ed8;
+  --zs-accent-cyan: #06b6d4;
+  --zs-accent-ice: #dbeafe;
+  --zs-deep: #091326;
+  --zs-deep-card: #0e1a36;
+
+  --zs-emerald: #10b981;
+  --zs-emerald-soft: rgba(16, 185, 129, 0.12);
+  --zs-warn: #f59e0b;
+  --zs-danger: #ef4444;
+
+  --zs-border: rgba(15, 23, 42, 0.09);
+  --zs-border-strong: rgba(37, 99, 235, 0.22);
+
+  --zs-font-display: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --zs-font-body: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --zs-font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --zs-radius-sm: 8px;
+  --zs-radius-md: 12px;
+  --zs-radius-lg: 18px;
+  --zs-radius-xl: 24px;
+
+  --zs-shadow-card: 0 4px 20px rgba(9, 19, 38, 0.05);
+  --zs-shadow-elevated: 0 24px 60px rgba(9, 19, 38, 0.12);
+
   --zs-nav-h: 64px;
-  --zs-max: 1200px;
+  --zs-max: 1240px;
 }
 
 *,
@@ -29,6 +48,8 @@
 
 html {
   scroll-behavior: smooth;
+  scrollbar-color: rgba(37, 99, 235, 0.25) transparent;
+  scrollbar-width: thin;
 }
 
 body {
@@ -37,12 +58,14 @@ body {
   font-family: var(--zs-font-body);
   color: var(--zs-text);
   background: var(--zs-bg);
+  line-height: 1.5;
+  caret-color: var(--zs-accent);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
 ::selection {
-  background: rgba(59, 130, 246, 0.22);
+  background: rgba(37, 99, 235, 0.18);
   color: var(--zs-text);
 }
 
@@ -56,14 +79,19 @@ input {
   font: inherit;
 }
 
-img {
+img,
+video {
   display: block;
   max-width: 100%;
 }
 
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
 :focus-visible {
   outline: 2px solid var(--zs-accent);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
