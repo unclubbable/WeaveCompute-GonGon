@@ -1,7 +1,7 @@
 # service-model
 
-Step 10–11：厂商 / 合同 / 合同文件 / 上游渠道 / 上游 Key / **模型目录** 管理 API。  
-管理鉴权与 `service-user` 同一套 JWT（secret 必须一致）。
+厂商 / 合同 / 渠道 / 模型目录 / **用户统一 Key** 管理。  
+管理端与用户端 JWT 与 `service-user` 共用 secret；B 端调用用 `Authorization: Bearer zs-...`。
 
 ## 启动前
 
@@ -33,6 +33,31 @@ Step 10–11：厂商 / 合同 / 合同文件 / 上游渠道 / 上游 Key / **�
 
 价格单位：**分 / 百万 token**（售价 `priceIn/Out`；官方参考价 `officialPriceIn/Out`；合同采购价 `costIn/Out`）。  
 上架（`status=1`）必须绑启用中的渠道与生效合同，且厂商一致；售价不得低于合同采购价。草稿可先不下架价、不绑渠道。
+
+## 用户统一 Key（JWT）
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/model/key/mine` | 我的 Key 列表（无明文） |
+| POST | `/api/model/key` | 新建；响应含一次明文 `apiKey`；body: `title`/`remark` |
+| PUT | `/api/model/key/{id}` | 改标题/说明 |
+| POST | `/api/model/key/{id}/reset` | 重置；响应含一次明文 |
+| PUT | `/api/model/key/{id}/status` | 启停 |
+
+## 统一 Key 鉴权探测
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/model/v1/key/whoami` | `Authorization: Bearer zs-...`，返回 userId/keyId |
+
+## 管理端 Key 监管
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/model/admin/keys` | 列表（`userId`/`status`/`limit`） |
+| PUT | `/api/model/admin/keys/{id}/status` | 启停 |
+
+一人多把；每用户最多 20 把。明文仅创建/重置返回一次。
 
 ## 启动
 

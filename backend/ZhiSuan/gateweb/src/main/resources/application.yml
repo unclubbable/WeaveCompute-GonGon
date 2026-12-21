@@ -24,6 +24,14 @@ spring:
           uri: http://127.0.0.1:8082
           predicates:
             - Path=/api/model/admin/**
+        - id: service-model-user-key
+          uri: http://127.0.0.1:8082
+          predicates:
+            - Path=/api/model/key/**
+        - id: service-model-v1
+          uri: http://127.0.0.1:8082
+          predicates:
+            - Path=/api/model/v1/**
 
 management:
   endpoints:
