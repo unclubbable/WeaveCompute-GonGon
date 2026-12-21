@@ -6,6 +6,10 @@ doc/
 _commit_msg.txt
 _msg.txt
 
+# ===== Cursor 本机规则（勿上传）=====
+.cursor/
+
+
 # ===== SQL 脚本（库内可能含 key/网关等演示数据，勿上传）=====
 sql/
 **/sql/

@@ -2,8 +2,8 @@ package com.zhishuan.user.service;
 
 import com.zhishuan.common.exception.BusinessException;
 import com.zhishuan.common.result.ResultCode;
+import com.zhishuan.user.client.BillClient;
 import com.zhishuan.user.domain.UserRow;
-import com.zhishuan.user.repo.BillRepository;
 import com.zhishuan.user.repo.RoleRepository;
 import com.zhishuan.user.repo.UserRepository;
 import com.zhishuan.user.security.AdminPrincipal;
@@ -11,11 +11,8 @@ import com.zhishuan.user.security.JwtService;
 import com.zhishuan.user.web.dto.AdjustBalanceResponse;
 import com.zhishuan.user.web.dto.AdminLoginResponse;
 import com.zhishuan.user.web.dto.AdminUserItem;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
@@ -34,23 +31,20 @@ public class AdminService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
-    private final BillRepository billRepository;
+    private final BillClient billClient;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final TransactionTemplate billTx;
 
     public AdminService(UserRepository userRepository,
                         RoleRepository roleRepository,
-                        BillRepository billRepository,
+                        BillClient billClient,
                         PasswordEncoder passwordEncoder,
-                        JwtService jwtService,
-                        @Qualifier("billTransactionManager") PlatformTransactionManager billTransactionManager) {
+                        JwtService jwtService) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
-        this.billRepository = billRepository;
+        this.billClient = billClient;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
-        this.billTx = new TransactionTemplate(billTransactionManager);
     }
 
     public AdminLoginResponse login(String phone, String password) {
@@ -86,11 +80,6 @@ public class AdminService {
     public List<AdminUserItem> listUsers(AdminPrincipal principal, int limit) {
         requireAnyAdmin(principal);
         List<UserRow> users = userRepository.listUsers(limit);
-        List<Long> ids = new ArrayList<Long>();
-        for (UserRow u : users) {
-            ids.add(u.getId());
-        }
-        Map<Long, Long> balanceMap = billRepository.sumAvailableCentsByUserIds(ids);
         List<AdminUserItem> items = new ArrayList<AdminUserItem>();
         for (UserRow u : users) {
             AdminUserItem item = new AdminUserItem();
@@ -98,7 +87,7 @@ public class AdminService {
             item.setPhone(u.getPhone());
             item.setNickname(u.getNickname());
             item.setStatus(u.getStatus());
-            item.setAvailableCents(balanceMap.getOrDefault(u.getId(), 0L));
+            item.setAvailableCents(billClient.availableCents(u.getId()));
             item.setRoles(roleRepository.listRoleCodes(u.getId()));
             items.add(item);
         }
@@ -130,36 +119,26 @@ public class AdminService {
             throw new BusinessException(ResultCode.BUSINESS_ERROR, "用户不存在");
         }
 
-        final String remarkFinal = remark;
-        if (amountCents > 0) {
-            LocalDateTime expireAt = null;
-            if (!permanent) {
-                expireAt = parseExpireAt(expireAtRaw);
-                if (expireAt == null) {
-                    throw new BusinessException(ResultCode.PARAM_ERROR, "非永久发放必须提供过期时间");
-                }
-                if (!expireAt.isAfter(LocalDateTime.now())) {
-                    throw new BusinessException(ResultCode.PARAM_ERROR, "过期时间必须晚于当前时间");
-                }
+        String expireAt = null;
+        if (amountCents > 0 && !permanent) {
+            LocalDateTime parsed = parseExpireAt(expireAtRaw);
+            if (parsed == null) {
+                throw new BusinessException(ResultCode.PARAM_ERROR, "非永久发放必须提供过期时间");
             }
-            final LocalDateTime expireFinal = expireAt;
-            final boolean permanentFinal = permanent;
-            return billTx.execute(status -> {
-                long batchId = billRepository.insertAdminGrant(
-                        targetUserId, amountCents, permanentFinal, expireFinal, remarkFinal
-                );
-                long avail = billRepository.sumAvailableCents(targetUserId);
-                return new AdjustBalanceResponse(targetUserId, amountCents, avail, batchId);
-            });
+            if (!parsed.isAfter(LocalDateTime.now())) {
+                throw new BusinessException(ResultCode.PARAM_ERROR, "过期时间必须晚于当前时间");
+            }
+            expireAt = parsed.format(EXPIRE_FMT);
         }
 
-        long deduct = -amountCents;
-        try {
-            Long after = billTx.execute(status -> billRepository.deductAvailable(targetUserId, deduct, remarkFinal));
-            return new AdjustBalanceResponse(targetUserId, amountCents, after, null);
-        } catch (IllegalStateException ex) {
-            throw new BusinessException(ResultCode.BALANCE_NOT_ENOUGH);
+        Map<String, Object> data = billClient.adjust(targetUserId, amountCents, permanent, expireAt, remark);
+        long avail = data.get("availableCents") instanceof Number
+                ? ((Number) data.get("availableCents")).longValue() : 0L;
+        Long batchId = null;
+        if (data.get("batchId") instanceof Number) {
+            batchId = ((Number) data.get("batchId")).longValue();
         }
+        return new AdjustBalanceResponse(targetUserId, amountCents, avail, batchId);
     }
 
     private void requireAnyAdmin(AdminPrincipal principal) {

@@ -26,6 +26,9 @@ zhishuan:
   jwt:
     secret: CHANGE_ME
     expire-hours: 72
+  bill:
+    base-url: http://127.0.0.1:8083
+    internal-token: CHANGE_ME
   storage:
     local-dir: ./data/model-files
 

@@ -22,6 +22,7 @@
         <module>gateweb</module>
         <module>service-user</module>
         <module>service-model</module>
+        <module>service-bill</module>
     </modules>
 
     <properties>

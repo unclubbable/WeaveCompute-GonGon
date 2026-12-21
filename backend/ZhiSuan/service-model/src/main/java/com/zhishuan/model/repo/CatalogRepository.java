@@ -88,6 +88,13 @@ public class CatalogRepository {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    public Map<String, Object> findByModelCode(String modelCode) {
+        List<Map<String, Object>> list = jdbc.query(
+                "SELECT * FROM zs_model_catalog WHERE model_code=?", MAPPER, modelCode
+        );
+        return list.isEmpty() ? null : list.get(0);
+    }
+
     public boolean existsByModelCode(String modelCode, Long excludeId) {
         Integer n;
         if (excludeId == null) {

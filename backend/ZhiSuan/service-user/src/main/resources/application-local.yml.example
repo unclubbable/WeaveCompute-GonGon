@@ -13,6 +13,9 @@ spring:
 zhishuan:
   jwt:
     secret: CHANGE_ME
+  bill:
+    base-url: http://127.0.0.1:8083
+    internal-token: CHANGE_ME
   admin:
     # 填一个已注册手机号，启动自动绑 SUPER；不需要就留空
     bootstrap-phone: ""

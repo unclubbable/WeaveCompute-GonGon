@@ -1,0 +1,41 @@
+server:
+  port: 8083
+
+spring:
+  config:
+    import: optional:classpath:application-local.yml
+  application:
+    name: service-bill
+  datasource:
+    bill:
+      url: jdbc:mysql://192.168.220.131:3303/zhishuan_bill?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      username: root
+      password: CHANGE_ME
+      driver-class-name: com.mysql.cj.jdbc.Driver
+    user:
+      url: jdbc:mysql://192.168.220.131:3303/zhishuan_user?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      username: root
+      password: CHANGE_ME
+      driver-class-name: com.mysql.cj.jdbc.Driver
+
+zhishuan:
+  jwt:
+    secret: CHANGE_ME
+    expire-hours: 72
+  internal:
+    # 其它服务调用 /api/bill/internal/** 时带的共享口令
+    token: CHANGE_ME
+  register-gift-cents: 600
+  alipay:
+    app-id: CHANGE_ME
+    private-key: CHANGE_ME
+    alipay-public-key: CHANGE_ME
+    server-url: https://openapi-sandbox.dl.alipaydev.com/gateway.do
+    notify-url: http://127.0.0.1:8083/api/bill/pay/alipay/notify
+    auth-token: ""
+    # 生产必须 false；本机无公网回调时 true 可走 local-simulate 验入账
+    allow-local-simulate: false
+
+logging:
+  level:
+    com.zhishuan.bill: INFO

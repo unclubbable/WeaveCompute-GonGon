@@ -50,6 +50,14 @@
 |------|------|------|
 | GET | `/api/model/v1/key/whoami` | `Authorization: Bearer zs-...`，返回 userId/keyId |
 
+## 模型转发（OpenAI 兼容）
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/api/model/v1/chat/completions` | Bearer zs-；成功返回上游形态 JSON；扣费走 bill |
+
+联调：渠道 `protocol=mock`（或 `baseUrl=mock://local`）可假桩；`application-local.yml` 配 `zhishuan.bill.*` 与 bill 内部口令一致。本期不支持 `stream`。
+
 ## 管理端 Key 监管
 
 | 方法 | 路径 | 说明 |

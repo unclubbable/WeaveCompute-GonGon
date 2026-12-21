@@ -2,8 +2,8 @@ package com.zhishuan.user.service;
 
 import com.zhishuan.common.exception.BusinessException;
 import com.zhishuan.common.result.ResultCode;
+import com.zhishuan.user.client.BillClient;
 import com.zhishuan.user.domain.UserRow;
-import com.zhishuan.user.repo.BillRepository;
 import com.zhishuan.user.repo.UserRepository;
 import com.zhishuan.user.security.JwtService;
 import com.zhishuan.user.sms.SmsCodeService;
@@ -20,18 +20,18 @@ public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final UserRepository userRepository;
-    private final BillRepository billRepository;
+    private final BillClient billClient;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final SmsCodeService smsCodeService;
 
     public AuthService(UserRepository userRepository,
-                       BillRepository billRepository,
+                       BillClient billClient,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
                        SmsCodeService smsCodeService) {
         this.userRepository = userRepository;
-        this.billRepository = billRepository;
+        this.billClient = billClient;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.smsCodeService = smsCodeService;
@@ -45,10 +45,13 @@ public class AuthService {
         String name = StringUtils.hasText(nickname) ? nickname.trim() : ("用户" + phone.substring(7));
         long userId = userRepository.insert(phone, hash, name);
         try {
-            billRepository.insertRegisterGift(userId);
+            billClient.registerGift(userId);
         } catch (RuntimeException ex) {
             log.error("注册赠金失败，回滚用户 userId={}", userId, ex);
             userRepository.deleteById(userId);
+            if (ex instanceof BusinessException) {
+                throw ex;
+            }
             throw new BusinessException(ResultCode.SYSTEM_ERROR, "注册失败，请稍后重试");
         }
         return issueToken(userId, phone, name);
@@ -64,7 +67,6 @@ public class AuthService {
     }
 
     public void sendSmsCode(String phone) {
-        // 未注册也可发码；短信登录时若无用户再提示先注册
         smsCodeService.sendLoginCode(phone);
     }
 

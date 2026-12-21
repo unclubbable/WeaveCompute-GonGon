@@ -47,6 +47,16 @@ public class ChannelKeyRepository {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    /** 取渠道下第一把启用中的明文 Key（一期单渠道）。 */
+    public String findActivePlainKey(long channelId) {
+        List<String> list = jdbc.query(
+                "SELECT key_cipher FROM zs_channel_key WHERE channel_id=? AND status=1 ORDER BY id ASC LIMIT 1",
+                (rs, i) -> rs.getString(1),
+                channelId
+        );
+        return list.isEmpty() ? null : list.get(0);
+    }
+
     public long insert(long channelId, String keyCipher, String keyMask, int status) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(con -> {

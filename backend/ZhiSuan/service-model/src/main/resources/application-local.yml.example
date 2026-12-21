@@ -11,5 +11,9 @@ zhishuan:
   jwt:
     # 须与 service-user 相同，管理端同一套 token
     secret: CHANGE_ME
+  bill:
+    base-url: http://127.0.0.1:8083
+    # 须与 service-bill 的 zhishuan.internal.token 一致
+    internal-token: CHANGE_ME
   storage:
     local-dir: ./data/model-files
