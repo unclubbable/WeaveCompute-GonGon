@@ -24,13 +24,16 @@ public class BillingService {
     private final WalletRepository walletRepository;
     private final UsageRepository usageRepository;
     private final BillProperties billProperties;
+    private final AlertService alertService;
 
     public BillingService(WalletRepository walletRepository,
                           UsageRepository usageRepository,
-                          BillProperties billProperties) {
+                          BillProperties billProperties,
+                          AlertService alertService) {
         this.walletRepository = walletRepository;
         this.usageRepository = usageRepository;
         this.billProperties = billProperties;
+        this.alertService = alertService;
     }
 
     public Map<String, Object> walletMine(long userId) {
@@ -73,6 +76,7 @@ public class BillingService {
         walletRepository.insertLedger(
                 userId, batchId, cents, after, "REGISTER_GIFT", String.valueOf(userId), "注册赠送"
         );
+        alertService.evaluateAfterBalanceChange(userId);
         Map<String, Object> m = new HashMap<>();
         m.put("userId", userId);
         m.put("batchId", batchId);
@@ -95,6 +99,7 @@ public class BillingService {
         long batchId = walletRepository.insertBatch(userId, type, amountCents, permanent, expireAt, remark.trim());
         long after = walletRepository.sumAvailableCents(userId);
         walletRepository.insertLedger(userId, batchId, amountCents, after, type, String.valueOf(batchId), remark.trim());
+        alertService.evaluateAfterBalanceChange(userId);
         Map<String, Object> m = new HashMap<>();
         m.put("userId", userId);
         m.put("batchId", batchId);
@@ -112,6 +117,7 @@ public class BillingService {
         String type = StringUtils.hasText(bizType) ? bizType.trim() : "ADMIN_DEDUCT";
         try {
             long after = walletRepository.deductAvailable(userId, amountCents, type, String.valueOf(userId), remark.trim());
+            alertService.evaluateAfterBalanceChange(userId);
             Map<String, Object> m = new HashMap<>();
             m.put("userId", userId);
             m.put("amountCents", -amountCents);
@@ -189,6 +195,7 @@ public class BillingService {
             throw new BusinessException(ResultCode.BALANCE_NOT_ENOUGH);
         }
 
+        alertService.evaluateAfterBalanceChange(userId);
         Map<String, Object> row = usageRepository.findById(usageId);
         Map<String, Object> out = new HashMap<>(row);
         out.put("idempotent", false);

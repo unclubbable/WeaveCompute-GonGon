@@ -29,6 +29,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/bill/wallet/**",
                         "/api/bill/ledger/mine",
                         "/api/bill/usage/mine",
+                        "/api/bill/alerts/**",
                         "/api/bill/pay/**"
                 )
                 .excludePathPatterns("/api/bill/pay/alipay/notify");

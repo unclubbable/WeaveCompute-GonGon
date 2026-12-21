@@ -6,6 +6,12 @@ spring:
     import: optional:classpath:application-local.yml
   application:
     name: service-bill
+  rabbitmq:
+    host: 192.168.220.131
+    port: 5672
+    username: admin
+    password: CHANGE_ME
+    virtual-host: /
   datasource:
     bill:
       url: jdbc:mysql://192.168.220.131:3303/zhishuan_bill?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
@@ -26,6 +32,13 @@ zhishuan:
     # 其它服务调用 /api/bill/internal/** 时带的共享口令
     token: CHANGE_ME
   register-gift-cents: 600
+  alert:
+    # 可用余额低于此值（分）触发预警；默认 1 元
+    threshold-cents: 100
+    # 本机 Rabbit 口令未配通时保持 false，站内列表仍可用
+    mq-enabled: false
+    mq-exchange: zhishuan.bill.alert
+    mq-routing-key: balance.low
   alipay:
     app-id: CHANGE_ME
     private-key: CHANGE_ME

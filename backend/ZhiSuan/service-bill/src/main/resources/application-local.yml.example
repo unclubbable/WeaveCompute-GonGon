@@ -6,6 +6,9 @@ spring:
       password: CHANGE_ME
     user:
       password: CHANGE_ME
+  # 仅当 zhishuan.alert.mq-enabled=true 时才会连
+  rabbitmq:
+    password: CHANGE_ME
 
 zhishuan:
   jwt:
@@ -13,6 +16,9 @@ zhishuan:
     secret: CHANGE_ME
   internal:
     token: CHANGE_ME
+  alert:
+    threshold-cents: 100
+    mq-enabled: false
   alipay:
     app-id: CHANGE_ME
     private-key: CHANGE_ME
