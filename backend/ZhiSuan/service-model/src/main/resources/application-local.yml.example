@@ -6,8 +6,13 @@ spring:
       password: CHANGE_ME
     user:
       password: CHANGE_ME
+  redis:
+    password: CHANGE_ME
 
 zhishuan:
+  plaza-cache:
+    enabled: true
+    ttl-seconds: 300
   jwt:
     # 须与 service-user 相同，管理端同一套 token
     secret: CHANGE_ME

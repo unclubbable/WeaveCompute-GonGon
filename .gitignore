@@ -9,6 +9,10 @@ _msg.txt
 # ===== Cursor 本机规则（勿上传）=====
 .cursor/
 
+# ===== 本机设计/截图草稿（impeccable 等，勿上传）=====
+.impeccable/
+**/.impeccable/
+
 
 # ===== SQL 脚本（库内可能含 key/网关等演示数据，勿上传）=====
 sql/

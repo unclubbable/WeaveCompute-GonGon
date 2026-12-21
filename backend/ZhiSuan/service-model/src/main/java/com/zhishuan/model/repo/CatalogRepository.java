@@ -24,6 +24,13 @@ public class CatalogRepository {
         m.put("modelCode", rs.getString("model_code"));
         m.put("displayName", rs.getString("display_name"));
         m.put("brief", rs.getString("brief"));
+        m.put("category", rs.getString("category"));
+        m.put("series", rs.getString("series"));
+        m.put("inputModalities", rs.getString("input_modalities"));
+        m.put("outputModalities", rs.getString("output_modalities"));
+        m.put("scenes", rs.getString("scenes"));
+        m.put("supportParams", rs.getString("support_params"));
+        m.put("routeBlurb", rs.getString("route_blurb"));
         m.put("providerId", rs.getLong("provider_id"));
         long contractId = rs.getLong("contract_id");
         m.put("contractId", rs.wasNull() ? null : contractId);
@@ -81,6 +88,43 @@ public class CatalogRepository {
         }
         sql.append(" ORDER BY sort_no ASC, id DESC");
         return jdbc.query(sql.toString(), MAPPER, args.toArray());
+    }
+
+    /** C 端广场：已上架且对 C 可见；带厂商展示字段。 */
+    public List<Map<String, Object>> listPlaza(Long providerId, Integer hotPick, String q) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT c.*, p.name AS provider_name, p.short_name AS provider_short, p.logo_url AS provider_logo "
+                        + "FROM zs_model_catalog c "
+                        + "LEFT JOIN zs_provider p ON p.id = c.provider_id "
+                        + "WHERE c.status=1 AND c.visible_c=1"
+        );
+        List<Object> args = new ArrayList<>();
+        if (providerId != null) {
+            sql.append(" AND c.provider_id=?");
+            args.add(providerId);
+        }
+        if (hotPick != null) {
+            sql.append(" AND c.hot_pick=?");
+            args.add(hotPick);
+        }
+        if (q != null && !q.isBlank()) {
+            sql.append(" AND (c.display_name LIKE ? OR c.model_code LIKE ? OR IFNULL(c.brief,'') LIKE ?)");
+            String like = "%" + q.trim() + "%";
+            args.add(like);
+            args.add(like);
+            args.add(like);
+        }
+        sql.append(" ORDER BY c.hot_pick DESC, c.sort_no ASC, c.id DESC");
+        return jdbc.query(sql.toString(), (rs, i) -> {
+            Map<String, Object> m = MAPPER.mapRow(rs, i);
+            if (m == null) {
+                return null;
+            }
+            m.put("providerName", rs.getString("provider_name"));
+            m.put("providerShort", rs.getString("provider_short"));
+            m.put("providerLogo", rs.getString("provider_logo"));
+            return m;
+        }, args.toArray());
     }
 
     public Map<String, Object> findById(long id) {

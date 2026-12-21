@@ -19,15 +19,18 @@ public class CatalogAdminService {
     private final ProviderRepository providerRepository;
     private final ContractRepository contractRepository;
     private final ChannelRepository channelRepository;
+    private final PlazaCatalogCache plazaCatalogCache;
 
     public CatalogAdminService(CatalogRepository catalogRepository,
                                ProviderRepository providerRepository,
                                ContractRepository contractRepository,
-                               ChannelRepository channelRepository) {
+                               ChannelRepository channelRepository,
+                               PlazaCatalogCache plazaCatalogCache) {
         this.catalogRepository = catalogRepository;
         this.providerRepository = providerRepository;
         this.contractRepository = contractRepository;
         this.channelRepository = channelRepository;
+        this.plazaCatalogCache = plazaCatalogCache;
     }
 
     public List<Map<String, Object>> list(Long providerId, Integer status, Integer visibleC, Integer visibleB, Integer hotPick) {
@@ -78,6 +81,7 @@ public class CatalogAdminService {
                 ctxLength, emptyToNull(paramNote), emptyToNull(logoUrl), emptyToNull(markLetter),
                 hot, vc, vb, chat, st, sort
         );
+        plazaCatalogCache.evict();
         return get(id);
     }
 
@@ -118,6 +122,7 @@ public class CatalogAdminService {
                 ctxLength, emptyToNull(paramNote), emptyToNull(logoUrl), emptyToNull(markLetter),
                 hot, vc, vb, chat, st, sort
         );
+        plazaCatalogCache.evict();
         return get(id);
     }
 
@@ -130,6 +135,7 @@ public class CatalogAdminService {
         long priceOut = ((Number) row.get("priceOut")).longValue();
         validateShelfLinks(status, providerId, contractId, channelId, priceIn, priceOut);
         catalogRepository.updateStatus(id, status);
+        plazaCatalogCache.evict();
         return get(id);
     }
 
