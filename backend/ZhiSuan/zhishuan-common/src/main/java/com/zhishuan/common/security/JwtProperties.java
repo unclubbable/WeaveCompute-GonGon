@@ -1,9 +1,7 @@
-package com.zhishuan.model.config;
+package com.zhishuan.common.security;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 
-@Component
 @ConfigurationProperties(prefix = "zhishuan.jwt")
 public class JwtProperties {
 

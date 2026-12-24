@@ -1,24 +1,24 @@
-package com.zhishuan.bill.security;
+package com.zhishuan.common.security;
 
-import com.zhishuan.bill.repo.UserAuthRepository;
 import com.zhishuan.common.exception.BusinessException;
 import com.zhishuan.common.result.ResultCode;
-import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-@Component
+/**
+ * C/B 用户登录 JWT（拒绝 zs- Key）。
+ */
 public class UserAuthInterceptor implements HandlerInterceptor {
 
     private final JwtService jwtService;
-    private final UserAuthRepository userAuthRepository;
+    private final AdminAccountLookup accountLookup;
 
-    public UserAuthInterceptor(JwtService jwtService, UserAuthRepository userAuthRepository) {
+    public UserAuthInterceptor(JwtService jwtService, AdminAccountLookup accountLookup) {
         this.jwtService = jwtService;
-        this.userAuthRepository = userAuthRepository;
+        this.accountLookup = accountLookup;
     }
 
     @Override
@@ -31,8 +31,9 @@ public class UserAuthInterceptor implements HandlerInterceptor {
         if (!StringUtils.hasText(token) || token.startsWith("zs-")) {
             throw new BusinessException(ResultCode.UNAUTHORIZED);
         }
+
         long userId = jwtService.userIdFromToken(token);
-        Integer status = userAuthRepository.findUserStatus(userId);
+        Integer status = accountLookup.findUserStatus(userId);
         if (status == null) {
             throw new BusinessException(ResultCode.UNAUTHORIZED);
         }
@@ -40,7 +41,7 @@ public class UserAuthInterceptor implements HandlerInterceptor {
             throw new BusinessException(ResultCode.USER_DISABLED);
         }
         request.setAttribute(UserPrincipal.REQUEST_ATTR,
-                new UserPrincipal(userId, userAuthRepository.findPhone(userId)));
+                new UserPrincipal(userId, accountLookup.findPhone(userId)));
         return true;
     }
 }

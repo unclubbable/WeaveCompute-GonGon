@@ -1,20 +1,20 @@
-package com.zhishuan.user.security;
+package com.zhishuan.common.security;
 
 import com.zhishuan.common.exception.BusinessException;
 import com.zhishuan.common.result.ResultCode;
-import com.zhishuan.user.config.JwtProperties;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
-import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
-@Component
+/**
+ * 各服务共用的 JWT 签发/解析。密钥来自 {@code zhishuan.jwt.*}。
+ */
 public class JwtService {
 
     private final JwtProperties properties;

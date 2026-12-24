@@ -1,14 +1,13 @@
 package com.zhishuan.model.security;
 
-/**
- * model 管理接口路径 → 菜单/写按钮权限映射（注解未标时的兜底）。
- */
-final class AdminPathPerm {
+import com.zhishuan.common.security.AdminPathPermSupport;
+import org.springframework.stereotype.Component;
 
-    private AdminPathPerm() {
-    }
+@Component
+public class ModelAdminPathPermSupport implements AdminPathPermSupport {
 
-    static String menuOf(String uri) {
+    @Override
+    public String menuOf(String uri) {
         if (uri == null) {
             return "menu:model";
         }
@@ -27,7 +26,8 @@ final class AdminPathPerm {
         return "menu:model";
     }
 
-    static String writeBtnOf(String uri) {
+    @Override
+    public String writeBtnOf(String uri) {
         if (uri == null) {
             return "";
         }
@@ -41,5 +41,10 @@ final class AdminPathPerm {
             return "btn:model:contract:edit";
         }
         return "";
+    }
+
+    @Override
+    public String parentMenu() {
+        return "menu:model";
     }
 }

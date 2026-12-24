@@ -1,7 +1,7 @@
 package com.zhishuan.model.web;
 
 import com.zhishuan.common.result.Result;
-import com.zhishuan.model.security.UserPrincipal;
+import com.zhishuan.common.security.UserPrincipal;
 import com.zhishuan.model.service.UserApiKeyService;
 import com.zhishuan.model.web.dto.StatusRequest;
 import com.zhishuan.model.web.dto.UserApiKeyCreateRequest;

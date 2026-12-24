@@ -7,7 +7,7 @@ import com.zhishuan.user.domain.UserRow;
 import com.zhishuan.user.repo.RoleRepository;
 import com.zhishuan.user.repo.UserRepository;
 import com.zhishuan.common.security.AdminPrincipal;
-import com.zhishuan.user.security.JwtService;
+import com.zhishuan.common.security.JwtService;
 import com.zhishuan.user.web.dto.AdjustBalanceResponse;
 import com.zhishuan.user.web.dto.AdminLoginResponse;
 import com.zhishuan.user.web.dto.AdminUserItem;

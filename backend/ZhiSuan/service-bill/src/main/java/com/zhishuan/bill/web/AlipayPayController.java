@@ -1,6 +1,6 @@
 package com.zhishuan.bill.web;
 
-import com.zhishuan.bill.security.UserPrincipal;
+import com.zhishuan.common.security.UserPrincipal;
 import com.zhishuan.bill.service.AlipayPayService;
 import com.zhishuan.bill.web.dto.AlipayLocalSimulateRequest;
 import com.zhishuan.bill.web.dto.AlipayPrecreateRequest;

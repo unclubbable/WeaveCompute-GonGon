@@ -1,6 +1,6 @@
 package com.zhishuan.user.config;
 
-import com.zhishuan.user.security.AdminAuthInterceptor;
+import com.zhishuan.common.security.AdminAuthInterceptor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;

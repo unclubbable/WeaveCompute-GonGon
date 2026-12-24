@@ -1,8 +1,8 @@
 package com.zhishuan.bill.config;
 
-import com.zhishuan.bill.security.AdminAuthInterceptor;
 import com.zhishuan.bill.security.InternalAuthInterceptor;
-import com.zhishuan.bill.security.UserAuthInterceptor;
+import com.zhishuan.common.security.AdminAuthInterceptor;
+import com.zhishuan.common.security.UserAuthInterceptor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;

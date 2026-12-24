@@ -1,6 +1,6 @@
 package com.zhishuan.bill.web;
 
-import com.zhishuan.bill.security.UserPrincipal;
+import com.zhishuan.common.security.UserPrincipal;
 import com.zhishuan.bill.service.AlertService;
 import com.zhishuan.bill.web.dto.AlertThresholdRequest;
 import com.zhishuan.common.result.Result;

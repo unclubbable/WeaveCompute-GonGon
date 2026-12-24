@@ -1,5 +1,6 @@
-package com.zhishuan.bill.security;
+package com.zhishuan.common.security;
 
+/** C/B 用户登录身份（管理端 JWT，非 zs-Key）。 */
 public class UserPrincipal {
 
     public static final String REQUEST_ATTR = "userPrincipal";
@@ -12,6 +13,11 @@ public class UserPrincipal {
         this.phone = phone;
     }
 
-    public long getUserId() { return userId; }
-    public String getPhone() { return phone; }
+    public long getUserId() {
+        return userId;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
 }

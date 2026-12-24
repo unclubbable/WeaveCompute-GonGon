@@ -5,7 +5,7 @@ import com.zhishuan.common.result.ResultCode;
 import com.zhishuan.user.client.BillClient;
 import com.zhishuan.user.domain.UserRow;
 import com.zhishuan.user.repo.UserRepository;
-import com.zhishuan.user.security.JwtService;
+import com.zhishuan.common.security.JwtService;
 import com.zhishuan.user.sms.SmsCodeService;
 import com.zhishuan.user.web.dto.AuthTokenResponse;
 import org.slf4j.Logger;
