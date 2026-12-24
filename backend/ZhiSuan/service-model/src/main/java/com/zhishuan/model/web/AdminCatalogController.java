@@ -44,8 +44,11 @@ public class AdminCatalogController {
     @PostMapping
     public Result<Map<String, Object>> create(@Validated @RequestBody CatalogSaveRequest req) {
         return Result.ok(catalogAdminService.create(
-                req.getModelCode(), req.getDisplayName(), req.getBrief(), req.getProviderId(),
-                req.getContractId(), req.getChannelId(), req.getPriceIn(), req.getPriceOut(),
+                req.getModelCode(), req.getDisplayName(), req.getBrief(),
+                req.getCategory(), req.getSeries(), req.getInputModalities(), req.getOutputModalities(),
+                req.getScenes(), req.getSupportParams(), req.getRouteBlurb(),
+                req.getProviderId(), req.getContractId(), req.getChannelId(), req.getChannelIds(),
+                req.getPriceIn(), req.getPriceOut(),
                 req.getOfficialPriceIn(), req.getOfficialPriceOut(), req.getBadgeText(),
                 req.getCtxLength(), req.getParamNote(), req.getLogoUrl(), req.getMarkLetter(),
                 req.getHotPick(), req.getVisibleC(), req.getVisibleB(), req.getChatEnabled(),
@@ -57,8 +60,11 @@ public class AdminCatalogController {
     public Result<Map<String, Object>> update(@PathVariable long id,
                                               @Validated @RequestBody CatalogSaveRequest req) {
         return Result.ok(catalogAdminService.update(
-                id, req.getModelCode(), req.getDisplayName(), req.getBrief(), req.getProviderId(),
-                req.getContractId(), req.getChannelId(), req.getPriceIn(), req.getPriceOut(),
+                id, req.getModelCode(), req.getDisplayName(), req.getBrief(),
+                req.getCategory(), req.getSeries(), req.getInputModalities(), req.getOutputModalities(),
+                req.getScenes(), req.getSupportParams(), req.getRouteBlurb(),
+                req.getProviderId(), req.getContractId(), req.getChannelId(), req.getChannelIds(),
+                req.getPriceIn(), req.getPriceOut(),
                 req.getOfficialPriceIn(), req.getOfficialPriceOut(), req.getBadgeText(),
                 req.getCtxLength(), req.getParamNote(), req.getLogoUrl(), req.getMarkLetter(),
                 req.getHotPick(), req.getVisibleC(), req.getVisibleB(), req.getChatEnabled(),

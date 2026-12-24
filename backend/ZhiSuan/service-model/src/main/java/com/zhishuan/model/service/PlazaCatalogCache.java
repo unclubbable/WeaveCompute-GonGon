@@ -22,7 +22,11 @@ import java.util.function.Supplier;
 public class PlazaCatalogCache {
 
     private static final Logger log = LoggerFactory.getLogger(PlazaCatalogCache.class);
-    public static final String KEY_SHELF = "zhishuan:model:plaza:shelf:v1";
+    /**
+     * v2：广场公开字段加入 logoUrl / providerLogo（完整 data URL）后升级 key，避免命中缺 logo 的旧 v1 缓存。
+     * 旧 v1 不再读取；Redis 不可用时仍按原逻辑回源数据库。
+     */
+    public static final String KEY_SHELF = "zhishuan:model:plaza:shelf:v2";
 
     private final PlazaCacheProperties properties;
     private final ObjectProvider<StringRedisTemplate> redisProvider;

@@ -152,7 +152,9 @@ public class CatalogRepository {
         return n != null && n > 0;
     }
 
-    public long insert(String modelCode, String displayName, String brief, long providerId,
+    public long insert(String modelCode, String displayName, String brief, String category,
+                       String series, String inputModalities, String outputModalities,
+                       String scenes, String supportParams, String routeBlurb, long providerId,
                        Long contractId, Long channelId, long priceIn, long priceOut,
                        Long officialPriceIn, Long officialPriceOut, String badgeText,
                        Integer ctxLength, String paramNote, String logoUrl, String markLetter,
@@ -161,14 +163,16 @@ public class CatalogRepository {
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
                     "INSERT INTO zs_model_catalog ("
-                            + "model_code, display_name, brief, provider_id, contract_id, channel_id, "
+                            + "model_code, display_name, brief, category, series, input_modalities, output_modalities, "
+                            + "scenes, support_params, route_blurb, provider_id, contract_id, channel_id, "
                             + "price_in, price_out, official_price_in, official_price_out, badge_text, "
                             + "ctx_length, param_note, logo_url, mark_letter, hot_pick, "
                             + "visible_c, visible_b, chat_enabled, status, sort_no"
-                            + ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            + ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     Statement.RETURN_GENERATED_KEYS
             );
-            bind(ps, modelCode, displayName, brief, providerId, contractId, channelId,
+            bind(ps, modelCode, displayName, brief, category, series, inputModalities, outputModalities,
+                    scenes, supportParams, routeBlurb, providerId, contractId, channelId,
                     priceIn, priceOut, officialPriceIn, officialPriceOut, badgeText,
                     ctxLength, paramNote, logoUrl, markLetter, hotPick,
                     visibleC, visibleB, chatEnabled, status, sortNo);
@@ -178,18 +182,23 @@ public class CatalogRepository {
         return key == null ? 0L : key.longValue();
     }
 
-    public int update(long id, String modelCode, String displayName, String brief, long providerId,
+    public int update(long id, String modelCode, String displayName, String brief, String category,
+                      String series, String inputModalities, String outputModalities,
+                      String scenes, String supportParams, String routeBlurb, long providerId,
                       Long contractId, Long channelId, long priceIn, long priceOut,
                       Long officialPriceIn, Long officialPriceOut, String badgeText,
                       Integer ctxLength, String paramNote, String logoUrl, String markLetter,
                       int hotPick, int visibleC, int visibleB, int chatEnabled, int status, int sortNo) {
         return jdbc.update(
                 "UPDATE zs_model_catalog SET "
-                        + "model_code=?, display_name=?, brief=?, provider_id=?, contract_id=?, channel_id=?, "
+                        + "model_code=?, display_name=?, brief=?, category=?, series=?, "
+                        + "input_modalities=?, output_modalities=?, scenes=?, support_params=?, route_blurb=?, "
+                        + "provider_id=?, contract_id=?, channel_id=?, "
                         + "price_in=?, price_out=?, official_price_in=?, official_price_out=?, badge_text=?, "
                         + "ctx_length=?, param_note=?, logo_url=?, mark_letter=?, hot_pick=?, "
                         + "visible_c=?, visible_b=?, chat_enabled=?, status=?, sort_no=? WHERE id=?",
-                modelCode, displayName, brief, providerId, contractId, channelId,
+                modelCode, displayName, brief, category, series, inputModalities, outputModalities,
+                scenes, supportParams, routeBlurb, providerId, contractId, channelId,
                 priceIn, priceOut, officialPriceIn, officialPriceOut, badgeText,
                 ctxLength, paramNote, logoUrl, markLetter, hotPick,
                 visibleC, visibleB, chatEnabled, status, sortNo, id
@@ -200,7 +209,9 @@ public class CatalogRepository {
         return jdbc.update("UPDATE zs_model_catalog SET status=? WHERE id=?", status, id);
     }
 
-    private static void bind(PreparedStatement ps, String modelCode, String displayName, String brief, long providerId,
+    private static void bind(PreparedStatement ps, String modelCode, String displayName, String brief,
+                             String category, String series, String inputModalities, String outputModalities,
+                             String scenes, String supportParams, String routeBlurb, long providerId,
                              Long contractId, Long channelId, long priceIn, long priceOut,
                              Long officialPriceIn, Long officialPriceOut, String badgeText,
                              Integer ctxLength, String paramNote, String logoUrl, String markLetter,
@@ -209,43 +220,50 @@ public class CatalogRepository {
         ps.setString(1, modelCode);
         ps.setString(2, displayName);
         ps.setString(3, brief);
-        ps.setLong(4, providerId);
+        ps.setString(4, category);
+        ps.setString(5, series);
+        ps.setString(6, inputModalities);
+        ps.setString(7, outputModalities);
+        ps.setString(8, scenes);
+        ps.setString(9, supportParams);
+        ps.setString(10, routeBlurb);
+        ps.setLong(11, providerId);
         if (contractId == null) {
-            ps.setObject(5, null);
-        } else {
-            ps.setLong(5, contractId);
-        }
-        if (channelId == null) {
-            ps.setObject(6, null);
-        } else {
-            ps.setLong(6, channelId);
-        }
-        ps.setLong(7, priceIn);
-        ps.setLong(8, priceOut);
-        if (officialPriceIn == null) {
-            ps.setObject(9, null);
-        } else {
-            ps.setLong(9, officialPriceIn);
-        }
-        if (officialPriceOut == null) {
-            ps.setObject(10, null);
-        } else {
-            ps.setLong(10, officialPriceOut);
-        }
-        ps.setString(11, badgeText);
-        if (ctxLength == null) {
             ps.setObject(12, null);
         } else {
-            ps.setInt(12, ctxLength);
+            ps.setLong(12, contractId);
         }
-        ps.setString(13, paramNote);
-        ps.setString(14, logoUrl);
-        ps.setString(15, markLetter);
-        ps.setInt(16, hotPick);
-        ps.setInt(17, visibleC);
-        ps.setInt(18, visibleB);
-        ps.setInt(19, chatEnabled);
-        ps.setInt(20, status);
-        ps.setInt(21, sortNo);
+        if (channelId == null) {
+            ps.setObject(13, null);
+        } else {
+            ps.setLong(13, channelId);
+        }
+        ps.setLong(14, priceIn);
+        ps.setLong(15, priceOut);
+        if (officialPriceIn == null) {
+            ps.setObject(16, null);
+        } else {
+            ps.setLong(16, officialPriceIn);
+        }
+        if (officialPriceOut == null) {
+            ps.setObject(17, null);
+        } else {
+            ps.setLong(17, officialPriceOut);
+        }
+        ps.setString(18, badgeText);
+        if (ctxLength == null) {
+            ps.setObject(19, null);
+        } else {
+            ps.setInt(19, ctxLength);
+        }
+        ps.setString(20, paramNote);
+        ps.setString(21, logoUrl);
+        ps.setString(22, markLetter);
+        ps.setInt(23, hotPick);
+        ps.setInt(24, visibleC);
+        ps.setInt(25, visibleB);
+        ps.setInt(26, chatEnabled);
+        ps.setInt(27, status);
+        ps.setInt(28, sortNo);
     }
 }

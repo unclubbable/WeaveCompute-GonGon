@@ -12,6 +12,8 @@ _msg.txt
 # ===== 本机设计/截图草稿（impeccable 等，勿上传）=====
 .impeccable/
 **/.impeccable/
+# 截图工具不接受隐藏目录段，设计过程产物统一放这里
+design-work/
 
 
 # ===== SQL 脚本（库内可能含 key/网关等演示数据，勿上传）=====
@@ -59,6 +61,11 @@ Thumbs.db
 # ===== Java / Maven =====
 **/target/
 **/.mvn/wrapper/maven-wrapper.jar
+# 本地上传/演示文件目录（合同附件、二维码等）
+backend/ZhiSuan/data/
+backend/ZhiSuan/**/data/
+
+
 
 # ===== Node / 前端构建产物 =====
 **/node_modules/

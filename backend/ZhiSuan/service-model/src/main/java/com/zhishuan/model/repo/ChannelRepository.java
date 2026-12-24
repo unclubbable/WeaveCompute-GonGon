@@ -25,6 +25,7 @@ public class ChannelRepository {
         m.put("baseUrl", rs.getString("base_url"));
         m.put("protocol", rs.getString("protocol"));
         m.put("priority", rs.getInt("priority"));
+        m.put("remark", rs.getString("remark"));
         m.put("status", rs.getInt("status"));
         m.put("createdAt", rs.getTimestamp("created_at").toLocalDateTime());
         m.put("updatedAt", rs.getTimestamp("updated_at").toLocalDateTime());
@@ -50,11 +51,12 @@ public class ChannelRepository {
         return list.isEmpty() ? null : list.get(0);
     }
 
-    public long insert(long providerId, String name, String baseUrl, String protocol, int priority, int status) {
+    public long insert(long providerId, String name, String baseUrl, String protocol, int priority,
+                       String remark, int status) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO zs_channel (provider_id, name, base_url, protocol, priority, status) VALUES (?,?,?,?,?,?)",
+                    "INSERT INTO zs_channel (provider_id, name, base_url, protocol, priority, remark, status) VALUES (?,?,?,?,?,?,?)",
                     Statement.RETURN_GENERATED_KEYS
             );
             ps.setLong(1, providerId);
@@ -62,17 +64,18 @@ public class ChannelRepository {
             ps.setString(3, baseUrl);
             ps.setString(4, protocol);
             ps.setInt(5, priority);
-            ps.setInt(6, status);
+            ps.setString(6, remark);
+            ps.setInt(7, status);
             return ps;
         }, keyHolder);
         Number key = keyHolder.getKey();
         return key == null ? 0L : key.longValue();
     }
 
-    public int update(long id, String name, String baseUrl, String protocol, int priority, int status) {
+    public int update(long id, String name, String baseUrl, String protocol, int priority, String remark, int status) {
         return jdbc.update(
-                "UPDATE zs_channel SET name=?, base_url=?, protocol=?, priority=?, status=? WHERE id=?",
-                name, baseUrl, protocol, priority, status, id
+                "UPDATE zs_channel SET name=?, base_url=?, protocol=?, priority=?, remark=?, status=? WHERE id=?",
+                name, baseUrl, protocol, priority, remark, status, id
         );
     }
 

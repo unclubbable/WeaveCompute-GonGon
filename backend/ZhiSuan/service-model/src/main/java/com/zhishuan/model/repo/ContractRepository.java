@@ -55,6 +55,16 @@ public class ContractRepository {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    /** 该厂商当前生效合同（一期按「一厂商一生效合同」取最新一条）。 */
+    public Map<String, Object> findActiveByProvider(long providerId) {
+        List<Map<String, Object>> list = jdbc.query(
+                "SELECT * FROM zs_contract WHERE provider_id=? AND status=1 ORDER BY id DESC LIMIT 1",
+                MAPPER,
+                providerId
+        );
+        return list.isEmpty() ? null : list.get(0);
+    }
+
     public long insert(long providerId, String title, String versionNo, long costIn, long costOut,
                        Long fileId, LocalDateTime startAt, LocalDateTime endAt, int status) {
         KeyHolder keyHolder = new GeneratedKeyHolder();

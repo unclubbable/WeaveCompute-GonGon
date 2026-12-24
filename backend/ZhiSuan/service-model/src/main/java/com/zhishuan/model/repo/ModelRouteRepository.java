@@ -52,4 +52,33 @@ public class ModelRouteRepository {
                 catalogId
         );
     }
+
+    public List<Map<String, Object>> listByCatalogId(long catalogId) {
+        return jdbc.query(
+                "SELECT * FROM zs_model_route WHERE catalog_id=? ORDER BY sort_no DESC, id ASC",
+                MAPPER,
+                catalogId
+        );
+    }
+
+    public int deleteByCatalogId(long catalogId) {
+        return jdbc.update("DELETE FROM zs_model_route WHERE catalog_id=?", catalogId);
+    }
+
+    public List<Long> listCatalogIdsByChannelId(long channelId) {
+        return jdbc.query(
+                "SELECT DISTINCT catalog_id FROM zs_model_route WHERE channel_id=? ORDER BY catalog_id",
+                (rs, i) -> rs.getLong("catalog_id"),
+                channelId
+        );
+    }
+
+    public void insertSimple(long catalogId, Long channelId, String displayName,
+                             long priceIn, long priceOut, Integer ctxLength, int sortNo) {
+        jdbc.update(
+                "INSERT INTO zs_model_route (catalog_id, channel_id, display_name, ctx_length, price_in, price_out, sort_no, status) "
+                        + "VALUES (?,?,?,?,?,?,?,1)",
+                catalogId, channelId, displayName, ctxLength, priceIn, priceOut, sortNo
+        );
+    }
 }

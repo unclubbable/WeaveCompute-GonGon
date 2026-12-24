@@ -107,6 +107,22 @@ public class AdminSupplyController {
         return Result.ok(supplyAdminService.getFile(id));
     }
 
+    @GetMapping("/files/{id}/download")
+    public org.springframework.http.ResponseEntity<org.springframework.core.io.Resource> downloadFile(
+            @PathVariable long id) {
+        Map<String, Object> meta = supplyAdminService.getFile(id);
+        org.springframework.core.io.Resource body = supplyAdminService.loadLocalFile(id);
+        String fileName = String.valueOf(meta.get("fileName"));
+        String contentType = meta.get("contentType") == null
+                ? "application/octet-stream"
+                : String.valueOf(meta.get("contentType"));
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"" + fileName.replace("\"", "") + "\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType(contentType))
+                .body(body);
+    }
+
     @GetMapping("/channels")
     public Result<List<Map<String, Object>>> listChannels(@RequestParam(required = false) Long providerId) {
         return Result.ok(supplyAdminService.listChannels(providerId));
@@ -121,7 +137,7 @@ public class AdminSupplyController {
     public Result<Map<String, Object>> createChannel(@Validated @RequestBody ChannelSaveRequest req) {
         return Result.ok(supplyAdminService.createChannel(
                 req.getProviderId(), req.getName(), req.getBaseUrl(),
-                req.getProtocol(), req.getPriority(), req.getStatus()
+                req.getProtocol(), req.getPriority(), req.getRemark(), req.getStatus()
         ));
     }
 
@@ -129,7 +145,8 @@ public class AdminSupplyController {
     public Result<Map<String, Object>> updateChannel(@PathVariable long id,
                                                      @Validated @RequestBody ChannelSaveRequest req) {
         return Result.ok(supplyAdminService.updateChannel(
-                id, req.getName(), req.getBaseUrl(), req.getProtocol(), req.getPriority(), req.getStatus()
+                id, req.getName(), req.getBaseUrl(), req.getProtocol(),
+                req.getPriority(), req.getRemark(), req.getStatus()
         ));
     }
 

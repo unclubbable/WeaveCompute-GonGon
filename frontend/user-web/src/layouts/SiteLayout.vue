@@ -353,7 +353,7 @@ main {
   border-radius: 99px;
   background: var(--zs-accent-ice);
   color: var(--zs-accent-mid);
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.02em;
 }

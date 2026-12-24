@@ -1,763 +1,412 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { ArrowLeft, CircleAlert, LoaderCircle } from 'lucide-vue-next'
 import {
-  ArrowLeft,
-  ArrowRight,
-  KeyRound,
-  LoaderCircle,
-  MessageSquare,
-} from 'lucide-vue-next'
-import {
-  discountLabel,
+  fetchPlazaCatalog,
   fetchPlazaModel,
-  formatYuanPerMillion,
 } from '../../api/catalog.js'
+import {
+  packIdForCategory,
+} from './plaza-helpers.js'
+import { modelCover } from './plaza-covers.js'
+import DetailHero from './components/DetailHero.vue'
+import DetailPriceDock from './components/DetailPriceDock.vue'
+import DetailRoutesPanel from './components/DetailRoutesPanel.vue'
+import DetailSidePanel from './components/DetailSidePanel.vue'
+import DetailSpecsPanel from './components/DetailSpecsPanel.vue'
 
 const route = useRoute()
 const loading = ref(true)
 const error = ref('')
 const model = ref(null)
+const catalog = ref([])
+const toastMessage = ref('')
+
+let requestId = 0
+let toastTimer = 0
+
+function showToast(message) {
+  toastMessage.value = message
+  window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => { toastMessage.value = '' }, 2200)
+}
 
 async function load() {
+  const code = String(route.params.modelCode || '').trim()
+  const currentRequest = ++requestId
   loading.value = true
   error.value = ''
   model.value = null
-  const code = String(route.params.modelCode || '').trim()
+
   if (!code) {
     error.value = '缺少模型编码'
     loading.value = false
     return
   }
+
   try {
-    model.value = await fetchPlazaModel(code)
+    const [detailResult, catalogResult] = await Promise.allSettled([
+      fetchPlazaModel(code),
+      fetchPlazaCatalog(),
+    ])
+    if (currentRequest !== requestId) return
+    if (detailResult.status === 'rejected') throw detailResult.reason
+    model.value = detailResult.value
+    catalog.value = catalogResult.status === 'fulfilled' && Array.isArray(catalogResult.value)
+      ? catalogResult.value
+      : []
   } catch (e) {
-    error.value = e.message || '加载失败'
+    if (currentRequest === requestId) {
+      error.value = e?.message || '加载失败'
+      model.value = null
+    }
   } finally {
-    loading.value = false
+    if (currentRequest === requestId) loading.value = false
   }
 }
 
 watch(() => route.params.modelCode, load)
 onMounted(load)
 
-function markOf(m) {
-  if (!m) return '?'
-  if (m.markLetter) return String(m.markLetter).slice(0, 1).toUpperCase()
-  return String(m.displayName || m.modelCode || '?').slice(0, 1).toUpperCase()
-}
-
-function badgeOf(m) {
-  if (!m) return null
-  if (m.badgeText) return m.badgeText
-  return discountLabel(m.priceIn, m.officialPriceIn)
-}
-
-function fmtCtx(n) {
-  if (n == null || Number.isNaN(Number(n))) return '—'
-  const v = Number(n)
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(v % 1_000_000 === 0 ? 0 : 1)}M`
-  if (v >= 1000) return `${Math.round(v / 1000)}K`
-  return String(v)
-}
-
-function fmtLatency(ms) {
-  if (ms == null || Number.isNaN(Number(ms))) return '—'
-  return `${Number(ms)} ms`
-}
-
-function fmtStability(n) {
-  if (n == null || Number.isNaN(Number(n))) return '—'
-  return `${Number(n)}%`
-}
-
-const routes = computed(() => {
-  const list = model.value?.routes
-  return Array.isArray(list) ? list : []
+onBeforeUnmount(() => {
+  window.clearTimeout(toastTimer)
+  requestId += 1
 })
 
-const saveIn = computed(() => {
-  const m = model.value
-  if (!m || m.officialPriceIn == null) return null
-  const d = Number(m.officialPriceIn) - Number(m.priceIn)
-  return d > 0 ? d : null
+const routes = computed(() => (Array.isArray(model.value?.routes) ? model.value.routes : []))
+const heroCover = computed(() => modelCover(model.value))
+
+const packId = computed(() => packIdForCategory(model.value?.category))
+const relatedModels = computed(() => {
+  if (!model.value) return []
+  const list = Array.isArray(catalog.value) ? catalog.value : []
+  return list
+    .filter((item) => item.modelCode !== model.value.modelCode && packIdForCategory(item.category) === packId.value)
+    .slice(0, 4)
 })
+
+async function copyCode() {
+  if (!model.value?.modelCode) return
+  try {
+    await navigator.clipboard.writeText(model.value.modelCode)
+    showToast('已复制模型编码')
+  } catch {
+    showToast('复制失败，请手动选择模型编码')
+  }
+}
 </script>
 
 <template>
-  <section class="detail">
-    <div class="wrap">
-      <RouterLink class="back" to="/plaza">
-        <ArrowLeft :size="16" :stroke-width="2" />
-        返回模型广场
-      </RouterLink>
+  <section class="dv">
+    <div class="dv-shell">
+      <div class="dv-head">
+        <RouterLink class="dv-back" to="/plaza">
+          <ArrowLeft :size="15" :stroke-width="2" aria-hidden="true" />
+          返回模型广场
+        </RouterLink>
+        <h1>模型详情</h1>
+      </div>
 
-      <div v-if="loading" class="state" role="status">
-        <LoaderCircle :size="22" class="spin" aria-hidden="true" />
+      <div v-if="loading" class="dv-state" role="status">
+        <LoaderCircle :size="22" class="dv-spin" aria-hidden="true" />
         <span>加载中…</span>
       </div>
 
-      <div v-else-if="error" class="state state--error" role="alert">
+      <div v-else-if="error" class="dv-state dv-state--error" role="alert">
+        <CircleAlert :size="24" aria-hidden="true" />
         <p>{{ error }}</p>
-        <button type="button" class="btn-primary" @click="load">重试</button>
+        <button type="button" class="dv-btn dv-btn--primary" @click="load">重试</button>
       </div>
 
       <template v-else-if="model">
-        <header class="hero">
-          <div class="hero__left">
-            <div class="mark" aria-hidden="true">{{ markOf(model) }}</div>
-            <div>
-              <div class="hero__tags">
-                <span v-if="badgeOf(model)" class="badge">{{ badgeOf(model) }}</span>
-                <span v-if="model.hotPick === 1" class="hot">热门</span>
-                <span class="tag">{{ model.paramNote || (model.chatEnabled === 1 ? '文本模型' : 'API') }}</span>
-              </div>
-              <h1>{{ model.displayName }}</h1>
-              <p class="code tabular">{{ model.modelCode }}</p>
-              <p class="brief">{{ model.brief || '统一 Key 可调用；按输入/输出 token 计费，与官方参考价对比更直观。' }}</p>
-              <p v-if="model.routeBlurb" class="route">{{ model.routeBlurb }}</p>
-            </div>
+        <DetailHero :model="model" @copy="copyCode" />
+        <DetailPriceDock :model="model" />
+        <div class="dv-grid" :style="heroCover ? { '--dv-texture': `url(${heroCover})` } : undefined">
+          <div class="dv-main">
+            <DetailSpecsPanel :model="model" />
+            <DetailRoutesPanel :routes="routes" />
+            <p class="dv-note">价格单位：元 / 百万 tokens</p>
           </div>
-          <div class="hero__cta">
-            <RouterLink
-              v-if="model.chatEnabled === 1"
-              class="btn-ghost"
-              :to="{ path: '/chat', query: { model: model.modelCode } }"
-            >
-              <MessageSquare :size="15" :stroke-width="2" />
-              去体验
-            </RouterLink>
-            <RouterLink class="btn-primary" to="/console">
-              <KeyRound :size="15" :stroke-width="2" />
-              获取 Key
-              <ArrowRight :size="14" :stroke-width="2.2" />
-            </RouterLink>
-          </div>
-        </header>
 
-        <div class="panels">
-          <article class="panel">
-            <h2>价格</h2>
-            <div class="price-grid">
-              <div class="price-card">
-                <span class="price-k">输入</span>
-                <div class="price-vals">
-                  <strong class="tabular now">{{ formatYuanPerMillion(model.priceIn) }}</strong>
-                  <span
-                    v-if="model.officialPriceIn != null && Number(model.officialPriceIn) > Number(model.priceIn)"
-                    class="tabular old"
-                  >{{ formatYuanPerMillion(model.officialPriceIn) }}</span>
-                </div>
-                <span class="price-u">元 / 百万 tokens</span>
-              </div>
-              <div class="price-card">
-                <span class="price-k">输出</span>
-                <div class="price-vals">
-                  <strong class="tabular now">{{ formatYuanPerMillion(model.priceOut) }}</strong>
-                  <span
-                    v-if="model.officialPriceOut != null && Number(model.officialPriceOut) > Number(model.priceOut)"
-                    class="tabular old"
-                  >{{ formatYuanPerMillion(model.officialPriceOut) }}</span>
-                </div>
-                <span class="price-u">元 / 百万 tokens</span>
-              </div>
-            </div>
-            <p v-if="saveIn != null" class="hint">
-              输入相对官方参考价可省约
-              <strong class="tabular">{{ formatYuanPerMillion(saveIn) }}</strong>
-              / 百万 tokens（仅展示对比）。
-            </p>
-          </article>
-
-          <article class="panel">
-            <h2>规格</h2>
-            <dl class="specs">
-              <div>
-                <dt>厂商</dt>
-                <dd>{{ model.providerName || model.providerShort || '—' }}</dd>
-              </div>
-              <div>
-                <dt>上下文</dt>
-                <dd class="tabular">{{ fmtCtx(model.ctxLength) }}</dd>
-              </div>
-              <div>
-                <dt>备注</dt>
-                <dd>{{ model.paramNote || '—' }}</dd>
-              </div>
-              <div>
-                <dt>网页体验</dt>
-                <dd>{{ model.chatEnabled === 1 ? '支持' : '仅 API' }}</dd>
-              </div>
-            </dl>
-          </article>
+          <aside class="dv-side">
+            <DetailSidePanel :related="relatedModels" />
+          </aside>
         </div>
-
-        <section class="suppliers" aria-label="供应商线路">
-          <header class="suppliers__head">
-            <div>
-              <h2>{{ model.displayName }} 供应商</h2>
-              <p>
-                织算按提示规模与参数，将请求路由至合适上游通道；下列为当前可用线路与展示指标。
-              </p>
-            </div>
-            <span class="suppliers__n tabular">{{ routes.length }} 条线路</span>
-          </header>
-
-          <div v-if="!routes.length" class="suppliers__empty">
-            暂无额外供应商线路；调用走平台默认通道。
-          </div>
-
-          <ul v-else class="route-list">
-            <li v-for="r in routes" :key="r.id" class="route-card">
-              <div class="route-card__top">
-                <h3>{{ r.displayName }}</h3>
-                <div class="route-card__metrics">
-                  <div>
-                    <span>首字延迟</span>
-                    <strong class="tabular">{{ fmtLatency(r.latencyMs) }}</strong>
-                  </div>
-                  <div>
-                    <span>吞吐量</span>
-                    <strong>{{ r.throughput || '—' }}</strong>
-                  </div>
-                  <div>
-                    <span>稳定性</span>
-                    <strong class="tabular">{{ fmtStability(r.stability) }}</strong>
-                  </div>
-                </div>
-              </div>
-              <div class="route-card__specs">
-                <div>
-                  <span>上下文</span>
-                  <strong class="tabular">{{ fmtCtx(r.ctxLength) }}</strong>
-                </div>
-                <div>
-                  <span>最大输出</span>
-                  <strong class="tabular">{{ fmtCtx(r.maxOut) }}</strong>
-                </div>
-                <div>
-                  <span>文本输入</span>
-                  <strong class="now tabular">{{ formatYuanPerMillion(r.priceIn) }}/M</strong>
-                </div>
-                <div>
-                  <span>文本输出</span>
-                  <strong class="now tabular">{{ formatYuanPerMillion(r.priceOut) }}/M</strong>
-                </div>
-                <div v-if="r.priceCache != null">
-                  <span>命中缓存</span>
-                  <strong class="tabular">{{ formatYuanPerMillion(r.priceCache) }}/M</strong>
-                </div>
-              </div>
-            </li>
-          </ul>
-        </section>
-
-        <aside class="key-banner">
-          <div>
-            <strong>一个 zs- Key 调全场模型</strong>
-            <p>注册即送 ¥6 体验金，费用从同一余额扣减。</p>
-          </div>
-          <RouterLink class="btn-primary" to="/register">
-            免费领取
-            <ArrowRight :size="14" :stroke-width="2.2" />
-          </RouterLink>
-        </aside>
       </template>
     </div>
+
+    <div v-if="toastMessage" class="dv-toast" role="status">{{ toastMessage }}</div>
   </section>
 </template>
 
 <style scoped>
-.detail {
-  padding: 20px 0 56px;
-  background: #f5f7fb;
+.dv {
+  --dv-border: rgba(15, 23, 42, 0.09);
+  --dv-border-strong: rgba(15, 23, 42, 0.14);
+  color: var(--zs-text);
+  background: var(--zs-bg);
+  padding-bottom: 28px;
 }
 
-.wrap {
+.dv *,
+.dv *::before,
+.dv *::after {
+  box-sizing: border-box;
+}
+
+.dv-shell {
   width: 100%;
-  margin: 0;
-  padding: 0 clamp(14px, 2vw, 28px);
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 20px 28px 52px;
 }
 
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 16px;
-  color: var(--zs-text-muted);
-  font-size: 0.88rem;
-  font-weight: 600;
-}
-
-.back:hover {
-  color: var(--zs-accent);
-}
-
-.state {
+.dv-head {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  min-height: 280px;
-  justify-content: center;
-  border-radius: 12px;
-  border: 1px dashed #e8ebf0;
-  background: #fff;
-  color: var(--zs-text-muted);
-}
-
-.state--error {
-  color: var(--zs-danger);
-}
-
-.spin {
-  animation: spin 0.9s linear infinite;
-  color: var(--zs-accent);
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.hero {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 22px 22px 20px;
-  border-radius: 14px;
-  background: #fff;
-  border: 1px solid #e8ebf0;
-  margin-bottom: 14px;
-}
-
-.hero__left {
-  display: flex;
-  gap: 16px;
-  min-width: 0;
-  flex: 1;
-}
-
-.mark {
-  flex-shrink: 0;
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  display: grid;
-  place-items: center;
-  font-size: 1.35rem;
-  font-weight: 800;
-  color: var(--zs-accent-mid);
-  background: linear-gradient(145deg, #eff6ff, #dbeafe);
-  border: 1px solid rgba(37, 99, 235, 0.12);
-}
-
-.hero__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.badge {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--zs-emerald-soft);
-  color: #047857;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
-.hot {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--zs-accent-ice);
-  color: var(--zs-accent-mid);
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
-.tag {
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid #e8ebf0;
-  color: var(--zs-text-muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-.hero h1 {
-  margin: 0 0 4px;
-  font-size: clamp(1.45rem, 2.2vw, 1.85rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  color: var(--zs-deep);
-  line-height: 1.2;
-}
-
-.code {
-  margin: 0 0 10px;
-  font-family: var(--zs-font-mono);
-  font-size: 0.8rem;
-  color: var(--zs-text-muted);
-}
-
-.brief {
-  margin: 0;
-  max-width: 52rem;
-  font-size: 0.94rem;
-  line-height: 1.65;
-  color: var(--zs-text-secondary);
-}
-
-.route {
-  margin: 12px 0 0;
-  max-width: 52rem;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: #f5f7fb;
-  border-left: 3px solid #3b82f6;
-  font-size: 0.88rem;
-  line-height: 1.6;
-  color: #475569;
-}
-
-.hero__cta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
   align-items: flex-start;
-}
-
-.panels {
-  display: grid;
-  grid-template-columns: 1.2fr 0.8fr;
-  gap: 14px;
-  margin-bottom: 14px;
-}
-
-.panel {
-  padding: 18px;
-  border-radius: 14px;
-  background: #fff;
-  border: 1px solid #e8ebf0;
-}
-
-.panel h2 {
-  margin: 0 0 14px;
-  font-size: 0.95rem;
-  font-weight: 750;
-  color: var(--zs-deep);
-}
-
-.price-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.price-card {
-  padding: 14px;
-  border-radius: 10px;
-  background: #f5f6f8;
-}
-
-.price-k {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #8b95a8;
-}
-
-.price-vals {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.now {
-  font-size: 1.35rem;
-  font-weight: 800;
-  color: #10b981;
-  letter-spacing: -0.02em;
-}
-
-.old {
-  font-size: 0.85rem;
-  color: #9aa3b5;
-  text-decoration: line-through;
-}
-
-.price-u {
-  display: block;
-  margin-top: 4px;
-  font-size: 0.72rem;
-  color: #9aa3b5;
-}
-
-.hint {
-  margin: 12px 0 0;
-  font-size: 0.8rem;
-  color: var(--zs-text-muted);
-  line-height: 1.5;
-}
-
-.specs {
-  margin: 0;
-  display: grid;
-  gap: 12px;
-}
-
-.specs > div {
-  display: grid;
-  grid-template-columns: 88px 1fr;
-  gap: 8px;
-  align-items: baseline;
-}
-
-.specs dt {
-  margin: 0;
-  font-size: 0.8rem;
-  color: #8b95a8;
-}
-
-.specs dd {
-  margin: 0;
-  font-size: 0.9rem;
-  font-weight: 650;
-  color: var(--zs-text);
-}
-
-.suppliers {
-  margin-bottom: 14px;
-  padding: 18px 20px 8px;
-  border-radius: 14px;
-  background: #fff;
-  border: 1px solid #e8ebf0;
-}
-
-.suppliers__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #eef1f6;
-}
-
-.suppliers__head h2 {
-  margin: 0 0 6px;
-  font-size: 1.05rem;
-  font-weight: 780;
-  color: var(--zs-deep);
-}
-
-.suppliers__head p {
-  margin: 0;
-  max-width: 46rem;
-  font-size: 0.84rem;
-  line-height: 1.55;
-  color: #64748b;
-}
-
-.suppliers__n {
-  flex-shrink: 0;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: #f1f5f9;
-  color: #475569;
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
-.suppliers__empty {
-  padding: 28px 8px;
-  text-align: center;
-  color: #94a3b8;
-  font-size: 0.88rem;
-}
-
-.route-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.route-card {
-  padding: 16px 4px;
-  border-bottom: 1px solid #eef1f6;
-}
-
-.route-card:last-child {
-  border-bottom: 0;
-}
-
-.route-card__top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
+  gap: 3px;
   margin-bottom: 12px;
 }
 
-.route-card__top h3 {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 750;
-  color: #0f172a;
-}
-
-.route-card__metrics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-}
-
-.route-card__metrics > div {
-  display: grid;
-  gap: 2px;
-  min-width: 84px;
-}
-
-.route-card__metrics span {
-  font-size: 0.72rem;
-  color: #94a3b8;
-}
-
-.route-card__metrics strong {
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.route-card__specs {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-  padding: 12px;
-  border-radius: 10px;
-  background: #f5f7fb;
-}
-
-.route-card__specs > div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.route-card__specs span {
-  font-size: 0.72rem;
-  color: #94a3b8;
-}
-
-.route-card__specs strong {
-  font-size: 0.9rem;
-  font-weight: 750;
-  color: #0f172a;
-}
-
-.route-card__specs .now {
-  font-size: 0.9rem;
-  color: #059669;
-}
-
-.key-banner {
-  display: flex;
-  flex-wrap: wrap;
+.dv-back {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 18px 20px;
+  gap: 4px;
+  color: var(--zs-text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.dv-back:hover {
+  color: var(--zs-accent);
+}
+
+.dv-head h1 {
+  margin: 0;
+  color: var(--zs-text);
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.dv-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 240px;
+  padding: 36px 20px;
+  border: 1px solid var(--dv-border);
   border-radius: 14px;
-  background: linear-gradient(160deg, #0e1a36 0%, #122a55 100%);
-  color: #dbeafe;
+  background: #fff;
+  color: var(--zs-text-muted);
+  font-size: 13px;
+  text-align: center;
 }
 
-.key-banner strong {
-  display: block;
-  color: #fff;
-  font-size: 0.95rem;
+.dv-state p {
+  margin: 0;
+  font-size: 12.5px;
 }
 
-.key-banner p {
-  margin: 4px 0 0;
-  font-size: 0.8rem;
-  color: rgba(219, 234, 254, 0.72);
+.dv-state--error {
+  color: #b42318;
 }
 
-.btn-primary,
-.btn-ghost {
+.dv-spin {
+  color: var(--zs-accent);
+  animation: dv-spin 0.9s linear infinite;
+}
+
+@keyframes dv-spin {
+  to { transform: rotate(360deg); }
+}
+
+.dv-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   height: 38px;
   padding: 0 14px;
+  border: 1px solid transparent;
   border-radius: 9px;
-  border: 0;
-  font-size: 0.86rem;
-  font-weight: 650;
-  cursor: pointer;
-  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.btn-primary {
-  background: #111827;
+.dv-btn--primary {
+  background: var(--zs-accent);
   color: #fff;
 }
 
-.key-banner .btn-primary {
-  background: var(--zs-accent);
+.dv-btn--primary:hover {
+  background: var(--zs-accent-mid);
 }
 
-.btn-primary:hover {
-  background: var(--zs-accent);
-}
-
-.btn-ghost {
+.dv-btn--ghost {
+  border-color: #d7e0ec;
   background: #fff;
-  color: var(--zs-accent-mid);
-  border: 1px solid var(--zs-border-strong);
+  color: var(--zs-text-secondary);
 }
 
-.btn-ghost:hover {
-  background: var(--zs-accent-ice);
+.dv-btn--ghost:hover {
+  border-color: #b7c8dc;
+  color: var(--zs-text);
 }
 
-@media (max-width: 1100px) {
-  .route-card__specs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+.dv-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: 20px;
+  margin-top: 18px;
 }
 
-@media (max-width: 900px) {
-  .panels {
-    grid-template-columns: 1fr;
-  }
+.dv-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
 }
 
-@media (max-width: 640px) {
-  .price-grid {
-    grid-template-columns: 1fr;
-  }
+.dv-note {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--zs-text-muted);
+  font-size: 12px;
+}
 
-  .hero__cta {
-    width: 100%;
-  }
+.dv-side {
+  position: sticky;
+  top: 82px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
 
-  .hero__cta a {
-    flex: 1;
-  }
+.dv-toast {
+  position: fixed;
+  bottom: 32px;
+  left: 50%;
+  z-index: 200;
+  max-width: calc(100vw - 32px);
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
 
-  .route-card__specs {
-    grid-template-columns: 1fr 1fr;
-  }
+.dv {
+  background:
+    radial-gradient(1100px 480px at 86% -6%, rgba(146, 196, 255, 0.34), transparent 70%),
+    linear-gradient(180deg, #f8fbff 0%, #f2f7fe 42%, #f5f9ff 100%);
+}
+
+.dv-shell {
+  max-width: 1400px;
+  padding: 20px 24px 52px;
+}
+
+.dv-grid {
+  position: relative;
+  isolation: isolate;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 22px;
+  margin-top: 18px;
+}
+
+.dv-grid::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  top: 44px;
+  right: 2%;
+  left: 2%;
+  height: 360px;
+  background: radial-gradient(ellipse at 42% 46%, rgba(128, 188, 255, 0.24), rgba(128, 188, 255, 0) 70%);
+  filter: blur(14px);
+  pointer-events: none;
+  animation: dvAuroraDrift 14s ease-in-out infinite alternate;
+}
+
+.dv-main {
+  position: relative;
+  z-index: 1;
+  gap: 16px;
+}
+
+.dv-side {
+  z-index: 1;
+  gap: 16px;
+}
+
+@keyframes dvAuroraDrift {
+  0% { opacity: 0.8; transform: translate3d(-14px, 0, 0) scale(1); }
+  100% { opacity: 1; transform: translate3d(18px, 10px, 0) scale(1.06); }
+}
+
+@media (max-width: 1080px) {
+  .dv-grid {
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+  .dv-side {
+      position: static;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: start;
+    }
+}
+
+@media (max-width: 820px) {
+  .dv-shell {
+      padding: 14px 16px 40px;
+    }
+
+  .dv-head {
+      margin-bottom: 10px;
+    }
+
+  .dv-head h1 {
+      font-size: 24px;
+    }
+
+  .dv-grid {
+      margin-top: 14px;
+      gap: 14px;
+    }
+
+  .dv-side {
+      grid-template-columns: 1fr;
+    }
+
+  .dv-note {
+      font-size: 11.5px;
+    }
+
+  .dv-state {
+      min-height: 200px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-grid::before,
+  .dv-spin {
+      animation: none !important;
+    }
 }
 </style>

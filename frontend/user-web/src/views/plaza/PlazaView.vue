@@ -1,21 +1,35 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
-import {
-  ArrowRight,
-  ChevronDown,
-  LoaderCircle,
-  RotateCcw,
-  Search,
-  Sparkles,
-} from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   CATEGORY_TABS,
   categoryLabel,
-  discountLabel,
   fetchPlazaCatalog,
   fetchPlazaFacets,
-  formatYuanPerMillion,
 } from '../../api/catalog.js'
+import {
+  buildPackGroups,
+  MODALITY_LABELS,
+  MODALITY_ORDER,
+  savePercent,
+  splitCsv,
+} from './plaza-helpers.js'
+import {
+  ALL_FILTERS,
+  FALLBACK_CTX_BUCKETS,
+  FALLBACK_PRICE_BUCKETS,
+  FILTER_GROUPS,
+  PRIMARY_FILTERS,
+  SECONDARY_FILTERS,
+  SORT_OPTIONS,
+} from './plaza-filter-meta.js'
+import PlazaCatalogHeader from './components/PlazaCatalogHeader.vue'
+import PlazaCompareDrawer from './components/PlazaCompareDrawer.vue'
+import PlazaFilterBar from './components/PlazaFilterBar.vue'
+import PlazaHero from './components/PlazaHero.vue'
+import PlazaMobileSheet from './components/PlazaMobileSheet.vue'
+import PlazaModelCard from './components/PlazaModelCard.vue'
+import PlazaPackRail from './components/PlazaPackRail.vue'
+import PlazaStatePanel from './components/PlazaStatePanel.vue'
 
 const loading = ref(true)
 const error = ref('')
@@ -36,971 +50,636 @@ const filters = reactive({
   q: '',
 })
 const sortBy = ref('default')
-const openGroups = reactive({
-  series: true,
-  input: true,
-  output: true,
-  ctx: true,
-  price: true,
-  scene: false,
-  params: false,
-  provider: false,
-})
+const activePack = ref('chat')
 
-let searchTimer = 0
+const moreOpen = ref(false)
+const openPop = ref('')
+const mobileSheetOpen = ref(false)
+const compareCodes = ref([])
+const compareOpen = ref(false)
+const toastMessage = ref('')
 
-async function loadFacets() {
-  facets.value = await fetchPlazaFacets()
+const filterBarComp = ref(null)
+
+let toastTimer = 0
+let lastFocusBeforeSheet = null
+let lastFocusBeforeDrawer = null
+
+function showToast(message) {
+  toastMessage.value = message
+  window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => { toastMessage.value = '' }, 2200)
 }
 
-async function loadModels() {
+function collectStrings(fromFacets, selector) {
+  const set = new Set()
+  for (const item of fromFacets || []) if (item) set.add(String(item))
+  for (const model of models.value) {
+    for (const item of splitCsv(selector(model))) set.add(item)
+  }
+  return [...set].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))
+}
+
+function collectModalities(fromFacets, selector) {
+  const set = new Set()
+  for (const item of fromFacets || []) if (item) set.add(String(item))
+  for (const model of models.value) {
+    for (const item of splitCsv(selector(model))) set.add(item)
+  }
+  return [...set].sort((a, b) => {
+    const ai = MODALITY_ORDER.indexOf(a)
+    const bi = MODALITY_ORDER.indexOf(b)
+    if (ai === -1 && bi === -1) return a.localeCompare(b)
+    if (ai === -1) return 1
+    if (bi === -1) return -1
+    return ai - bi
+  })
+}
+
+const seriesOptions = computed(() => collectStrings(facets.value?.series, (m) => m.series))
+const inputModalities = computed(() => collectModalities(facets.value?.inputModalities, (m) => m.inputModalities))
+const outputModalities = computed(() => collectModalities(facets.value?.outputModalities, (m) => m.outputModalities))
+const sceneOptions = computed(() => collectStrings(facets.value?.scenes, (m) => m.scenes))
+const supportParamOptions = computed(() => collectStrings(facets.value?.supportParams, (m) => m.supportParams))
+
+const providerOptions = computed(() => {
+  const map = new Map()
+  for (const provider of facets.value?.providers || []) {
+    if (provider?.id == null) continue
+    map.set(String(provider.id), {
+      id: provider.id,
+      name: provider.name || provider.shortName || '',
+      shortName: provider.shortName || '',
+    })
+  }
+  for (const model of models.value) {
+    if (model.providerId == null) continue
+    const key = String(model.providerId)
+    if (!map.has(key)) {
+      map.set(key, {
+        id: model.providerId,
+        name: model.providerName || `厂商 ${key}`,
+        shortName: model.providerShort || '',
+      })
+    } else {
+      const current = map.get(key)
+      if (!current.name && model.providerName) current.name = model.providerName
+      if (!current.shortName && model.providerShort) current.shortName = model.providerShort
+    }
+  }
+  return [...map.values()].sort((a, b) => String(a.shortName || a.name).localeCompare(String(b.shortName || b.name), 'zh-Hans-CN'))
+})
+
+const ctxBuckets = computed(() => (
+  Array.isArray(facets.value?.ctxBuckets) && facets.value.ctxBuckets.length
+    ? facets.value.ctxBuckets
+    : FALLBACK_CTX_BUCKETS
+))
+const priceBuckets = computed(() => (
+  Array.isArray(facets.value?.priceBuckets) && facets.value.priceBuckets.length
+    ? facets.value.priceBuckets
+    : FALLBACK_PRICE_BUCKETS
+))
+
+function matchesGroup(model, key, value) {
+  if (value === '' || value == null) return true
+  if (key === 'series') return model.series === value
+  if (key === 'inputModality') return splitCsv(model.inputModalities).includes(value)
+  if (key === 'outputModality') return splitCsv(model.outputModalities).includes(value)
+  if (key === 'ctxMin') return Number(model.ctxLength || 0) >= Number(value)
+  if (key === 'priceInMax') return Number(model.priceIn) <= Number(value)
+  if (key === 'scene') return splitCsv(model.scenes).includes(value)
+  if (key === 'supportParam') return splitCsv(model.supportParams).includes(value)
+  if (key === 'providerId') return String(model.providerId) === String(value)
+  return true
+}
+
+const groupOptions = computed(() => {
+  const all = models.value
+  return {
+    series: seriesOptions.value.map((value) => ({
+      value,
+      label: value,
+      count: all.filter((model) => matchesGroup(model, 'series', value)).length,
+    })),
+    inputModality: inputModalities.value.map((value) => ({
+      value,
+      label: MODALITY_LABELS[value] || value,
+      count: all.filter((model) => matchesGroup(model, 'inputModality', value)).length,
+    })),
+    ctxMin: ctxBuckets.value.map((bucket) => ({
+      value: String(bucket.min),
+      label: bucket.label,
+      count: all.filter((model) => matchesGroup(model, 'ctxMin', String(bucket.min))).length,
+    })),
+    priceInMax: priceBuckets.value.map((bucket) => ({
+      value: String(bucket.maxCents),
+      label: bucket.label,
+      count: all.filter((model) => matchesGroup(model, 'priceInMax', String(bucket.maxCents))).length,
+    })),
+    outputModality: outputModalities.value.map((value) => ({
+      value,
+      label: MODALITY_LABELS[value] || value,
+      count: all.filter((model) => matchesGroup(model, 'outputModality', value)).length,
+    })),
+    scene: sceneOptions.value.map((value) => ({
+      value,
+      label: value,
+      count: all.filter((model) => matchesGroup(model, 'scene', value)).length,
+    })),
+    supportParam: supportParamOptions.value.map((value) => ({
+      value,
+      label: value,
+      count: all.filter((model) => matchesGroup(model, 'supportParam', value)).length,
+    })),
+    providerId: providerOptions.value.map((provider) => ({
+      value: String(provider.id),
+      label: provider.shortName || provider.name || String(provider.id),
+      count: all.filter((model) => matchesGroup(model, 'providerId', String(provider.id))).length,
+    })),
+  }
+})
+
+function groupSelectionLabel(key) {
+  const value = filters[key]
+  if (value === '' || value == null) return '全部'
+  const match = (groupOptions.value[key] || []).find((option) => String(option.value) === String(value))
+  return match ? match.label : String(value)
+}
+
+function isSelected(key, value) {
+  return String(filters[key] ?? '') === String(value)
+}
+
+const hasActiveFilter = computed(() => (
+  filters.category !== 'ALL'
+  || filters.hotPick
+  || Boolean(filters.q.trim())
+  || ALL_FILTERS.some((key) => filters[key] !== '' && filters[key] != null)
+))
+
+const activeFieldCount = computed(() => {
+  let count = ALL_FILTERS.filter((key) => filters[key] !== '' && filters[key] != null).length
+  if (filters.hotPick) count += 1
+  if (filters.q.trim()) count += 1
+  return count
+})
+
+function categoryCount(id) {
+  if (id === 'ALL') return models.value.length
+  return models.value.filter((model) => model.category === id).length
+}
+
+const categoryTabs = computed(() => CATEGORY_TABS.map((tab) => ({
+  ...tab,
+  count: categoryCount(tab.id),
+})))
+
+const visibleModels = computed(() => {
+  const query = filters.q.trim().toLowerCase()
+  const list = models.value.filter((model) => {
+    if (filters.category !== 'ALL' && model.category !== filters.category) return false
+    for (const key of ALL_FILTERS) {
+      if (!matchesGroup(model, key, filters[key])) return false
+    }
+    if (filters.hotPick && model.hotPick !== 1) return false
+    if (query) {
+      const haystack = [
+        model.displayName,
+        model.modelCode,
+        model.brief,
+        model.series,
+        model.providerName,
+        model.scenes,
+        model.supportParams,
+        model.routeBlurb,
+        model.category,
+        categoryLabel(model.category),
+        model.paramNote,
+      ].join(' ').toLowerCase()
+      if (!haystack.includes(query)) return false
+    }
+    return true
+  })
+  if (sortBy.value === 'default') return list
+  const sorted = [...list]
+  if (sortBy.value === 'priceIn') sorted.sort((a, b) => Number(a.priceIn) - Number(b.priceIn))
+  else if (sortBy.value === 'priceOut') sorted.sort((a, b) => Number(a.priceOut) - Number(b.priceOut))
+  else if (sortBy.value === 'save') sorted.sort((a, b) => savePercent(b) - savePercent(a))
+  else if (sortBy.value === 'ctx') sorted.sort((a, b) => Number(b.ctxLength || 0) - Number(a.ctxLength || 0))
+  return sorted
+})
+
+const packGroups = computed(() => buildPackGroups(visibleModels.value))
+watch(
+  packGroups,
+  (groups) => {
+    if (groups.length && !groups.some((group) => group.id === activePack.value)) {
+      activePack.value = groups[0].id
+    }
+  },
+  { immediate: true },
+)
+const activePackGroup = computed(() => packGroups.value.find((group) => group.id === activePack.value) || packGroups.value[0] || null)
+const activePackId = computed(() => activePackGroup.value?.id || '')
+const activePackModels = computed(() => activePackGroup.value?.models || [])
+
+function selectPack(id) {
+  activePack.value = id
+}
+
+const appliedTags = computed(() => {
+  const tags = []
+  if (filters.category !== 'ALL') tags.push({ key: 'category', text: `品类：${categoryLabel(filters.category)}` })
+  if (filters.q.trim()) tags.push({ key: 'q', text: `搜索：${filters.q.trim()}` })
+  if (filters.hotPick) tags.push({ key: 'hotPick', text: '热门精选' })
+  for (const key of ALL_FILTERS) {
+    if (filters[key] !== '' && filters[key] != null) {
+      tags.push({ key, text: `${FILTER_GROUPS[key].label}：${groupSelectionLabel(key)}` })
+    }
+  }
+  return tags
+})
+
+function removeApplied(key) {
+  if (key === 'category') filters.category = 'ALL'
+  else if (key === 'q') filters.q = ''
+  else if (key === 'hotPick') filters.hotPick = false
+  else filters[key] = ''
+}
+
+function resetFilters() {
+  filters.category = 'ALL'
+  for (const key of ALL_FILTERS) filters[key] = ''
+  filters.q = ''
+  filters.hotPick = false
+  sortBy.value = 'default'
+  activePack.value = 'chat'
+  moreOpen.value = false
+  closePop()
+}
+
+function closePop() {
+  openPop.value = ''
+}
+
+function selectOption(key, value) {
+  filters[key] = isSelected(key, value) ? '' : String(value)
+  closePop()
+}
+
+function clearGroup(key) {
+  filters[key] = ''
+  closePop()
+}
+
+function selectCategory(id) {
+  filters.category = id
+  closePop()
+}
+
+function toggleHot() {
+  filters.hotPick = !filters.hotPick
+}
+
+function openSheet() {
+  closePop()
+  lastFocusBeforeSheet = document.activeElement
+  mobileSheetOpen.value = true
+}
+
+function closeSheet() {
+  if (!mobileSheetOpen.value) return
+  mobileSheetOpen.value = false
+  nextTick(() => {
+    if (lastFocusBeforeSheet && typeof lastFocusBeforeSheet.focus === 'function') lastFocusBeforeSheet.focus()
+    else filterBarComp.value?.focusOpenFilter?.()
+    lastFocusBeforeSheet = null
+  })
+}
+
+const compareModels = computed(() => compareCodes.value
+  .map((code) => models.value.find((model) => model.modelCode === code))
+  .filter(Boolean))
+
+function isCompared(code) {
+  return compareCodes.value.includes(code)
+}
+
+function toggleCompare(code) {
+  if (isCompared(code)) {
+    compareCodes.value = compareCodes.value.filter((item) => item !== code)
+    if (!compareCodes.value.length && compareOpen.value) closeCompareDrawer()
+    return
+  }
+  if (compareCodes.value.length >= 4) {
+    showToast('最多同时比较 4 个模型')
+    return
+  }
+  compareCodes.value = [...compareCodes.value, code]
+}
+
+function clearCompare() {
+  compareCodes.value = []
+  if (compareOpen.value) closeCompareDrawer()
+}
+
+function openCompareDrawer() {
+  if (!compareCodes.value.length) {
+    showToast('先选择模型加入比价')
+    return
+  }
+  closePop()
+  lastFocusBeforeDrawer = document.activeElement
+  compareOpen.value = true
+}
+
+function closeCompareDrawer() {
+  if (!compareOpen.value) return
+  compareOpen.value = false
+  nextTick(() => {
+    if (lastFocusBeforeDrawer && typeof lastFocusBeforeDrawer.focus === 'function') lastFocusBeforeDrawer.focus()
+    lastFocusBeforeDrawer = null
+  })
+}
+
+watch([mobileSheetOpen, compareOpen], ([sheet, drawer]) => {
+  document.body.style.overflow = sheet || drawer ? 'hidden' : ''
+})
+
+function onDocumentClick(event) {
+  if (!openPop.value) return
+  const target = event.target
+  if (target instanceof Element && (target.closest('.pv-filter-pop') || target.closest('[data-filter-trigger]'))) return
+  closePop()
+}
+
+function onKeydown(event) {
+  if (event.key !== 'Escape') return
+  if (mobileSheetOpen.value) {
+    closeSheet()
+    return
+  }
+  if (compareOpen.value) {
+    closeCompareDrawer()
+    return
+  }
+  if (openPop.value) closePop()
+}
+
+function onResize() {
+  if (openPop.value) closePop()
+}
+
+async function loadData() {
   loading.value = true
   error.value = ''
   try {
-    const list = await fetchPlazaCatalog({
-      category: filters.category === 'ALL' ? undefined : filters.category,
-      providerId: filters.providerId || undefined,
-      series: filters.series || undefined,
-      inputModality: filters.inputModality || undefined,
-      outputModality: filters.outputModality || undefined,
-      scene: filters.scene || undefined,
-      supportParam: filters.supportParam || undefined,
-      hotPick: filters.hotPick ? 1 : undefined,
-      ctxMin: filters.ctxMin || undefined,
-      priceInMax: filters.priceInMax || undefined,
-      q: filters.q.trim() || undefined,
-    })
-    models.value = Array.isArray(list) ? list : []
+    const [catalogResult, facetsResult] = await Promise.allSettled([
+      fetchPlazaCatalog(),
+      fetchPlazaFacets(),
+    ])
+    if (catalogResult.status === 'rejected') throw catalogResult.reason
+    models.value = Array.isArray(catalogResult.value) ? catalogResult.value : []
+    facets.value = facetsResult.status === 'fulfilled' ? facetsResult.value : null
   } catch (e) {
-    error.value = e.message || '加载失败'
+    error.value = e?.message || '加载失败'
     models.value = []
   } finally {
     loading.value = false
   }
 }
 
-function onSearchInput() {
-  window.clearTimeout(searchTimer)
-  searchTimer = window.setTimeout(loadModels, 260)
-}
-
-function toggleChip(key, value) {
-  filters[key] = filters[key] === value ? '' : value
-}
-
-function resetFilters() {
-  filters.category = 'ALL'
-  filters.providerId = ''
-  filters.series = ''
-  filters.inputModality = ''
-  filters.outputModality = ''
-  filters.scene = ''
-  filters.supportParam = ''
-  filters.hotPick = false
-  filters.ctxMin = ''
-  filters.priceInMax = ''
-  filters.q = ''
-  sortBy.value = 'default'
-  loadModels()
-}
-
-const hasActiveFilter = computed(() =>
-  filters.category !== 'ALL'
-  || filters.providerId
-  || filters.series
-  || filters.inputModality
-  || filters.outputModality
-  || filters.scene
-  || filters.supportParam
-  || filters.hotPick
-  || filters.ctxMin
-  || filters.priceInMax
-  || filters.q.trim()
-)
-
-watch(
-  () => [
-    filters.category,
-    filters.providerId,
-    filters.series,
-    filters.inputModality,
-    filters.outputModality,
-    filters.scene,
-    filters.supportParam,
-    filters.hotPick,
-    filters.ctxMin,
-    filters.priceInMax,
-  ],
-  () => loadModels()
-)
-
-const sortedModels = computed(() => {
-  const list = [...models.value]
-  if (sortBy.value === 'priceIn') list.sort((a, b) => Number(a.priceIn) - Number(b.priceIn))
-  else if (sortBy.value === 'priceOut') list.sort((a, b) => Number(a.priceOut) - Number(b.priceOut))
-  else if (sortBy.value === 'ctx') list.sort((a, b) => Number(b.ctxLength || 0) - Number(a.ctxLength || 0))
-  else if (sortBy.value === 'save') {
-    list.sort((a, b) => saveRatio(b) - saveRatio(a))
-  }
-  return list
+onMounted(() => {
+  document.addEventListener('click', onDocumentClick)
+  document.addEventListener('keydown', onKeydown)
+  window.addEventListener('resize', onResize)
+  loadData()
 })
 
-function saveRatio(m) {
-  const oi = Number(m.officialPriceIn)
-  const pi = Number(m.priceIn)
-  if (!oi || oi <= 0 || pi >= oi) return 0
-  return (oi - pi) / oi
-}
-
-function markOf(m) {
-  if (m.markLetter) return String(m.markLetter).slice(0, 1).toUpperCase()
-  return String(m.displayName || m.modelCode || '?').slice(0, 1).toUpperCase()
-}
-
-function badgeOf(m) {
-  return m.badgeText || discountLabel(m.priceIn, m.officialPriceIn)
-}
-
-function fmtCtx(n) {
-  if (n == null || Number.isNaN(Number(n))) return '—'
-  const v = Number(n)
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(v % 1_000_000 === 0 ? 0 : 1)}M`
-  if (v >= 1000) return `${Math.round(v / 1000)}K`
-  return String(v)
-}
-
-function categoryCount(id) {
-  if (!facets.value?.categories) return 0
-  if (id === 'ALL') return facets.value.total || 0
-  return facets.value.categories[id] || 0
-}
-
-function splitCsv(s) {
-  return String(s || '').split(/[,，]/).map((x) => x.trim()).filter(Boolean)
-}
-
-onMounted(async () => {
-  try {
-    await loadFacets()
-  } catch {
-    /* facets 失败不挡列表 */
-  }
-  await loadModels()
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick)
+  document.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', onResize)
+  window.clearTimeout(toastTimer)
+  document.body.style.overflow = ''
 })
 </script>
 
 <template>
-  <section class="plaza">
-    <aside class="side" aria-label="快捷筛选">
-      <div class="side__head">
-        <h2>快捷筛选</h2>
-        <button
-          type="button"
-          class="icon-btn"
-          title="重置"
-          :disabled="!hasActiveFilter"
-          @click="resetFilters"
-        >
-          <RotateCcw :size="15" />
-        </button>
-      </div>
+  <section class="pv" :class="{ 'has-compare': compareModels.length > 0 }">
+    <div class="pv-shell">
+      <PlazaHero
+        v-model:query="filters.q"
+        :loading="loading"
+        :model-count="models.length"
+        :categories="loading || error ? [] : categoryTabs"
+        :active-category="filters.category"
+        @select-category="selectCategory"
+      />
 
-      <div class="side__block">
-        <button type="button" class="side__toggle" @click="openGroups.series = !openGroups.series">
-          <span>系列</span>
-          <ChevronDown :size="16" :class="{ open: openGroups.series }" />
-        </button>
-        <div v-show="openGroups.series" class="chips">
-          <button
-            v-for="s in facets?.series || []"
-            :key="s"
-            type="button"
-            class="chip"
-            :class="{ 'is-on': filters.series === s }"
-            @click="toggleChip('series', s)"
-          >
-            {{ s }}
-          </button>
-        </div>
-      </div>
+      <PlazaStatePanel v-if="loading" mode="loading" />
 
-      <div class="side__block">
-        <button type="button" class="side__toggle" @click="openGroups.input = !openGroups.input">
-          <span>输入模态</span>
-          <ChevronDown :size="16" :class="{ open: openGroups.input }" />
-        </button>
-        <div v-show="openGroups.input" class="chips">
-          <button
-            v-for="m in facets?.inputModalities || []"
-            :key="'in-' + m"
-            type="button"
-            class="chip"
-            :class="{ 'is-on': filters.inputModality === m }"
-            @click="toggleChip('inputModality', m)"
-          >
-            {{ m }}
-          </button>
-        </div>
-      </div>
+      <PlazaStatePanel v-else-if="error" mode="error" :message="error" @retry="loadData" />
 
-      <div class="side__block">
-        <button type="button" class="side__toggle" @click="openGroups.output = !openGroups.output">
-          <span>输出模态</span>
-          <ChevronDown :size="16" :class="{ open: openGroups.output }" />
-        </button>
-        <div v-show="openGroups.output" class="chips">
-          <button
-            v-for="m in facets?.outputModalities || []"
-            :key="'out-' + m"
-            type="button"
-            class="chip"
-            :class="{ 'is-on': filters.outputModality === m }"
-            @click="toggleChip('outputModality', m)"
-          >
-            {{ m }}
-          </button>
-        </div>
-      </div>
+      <template v-else>
+        <section class="pv-catalog" aria-labelledby="plaza-catalog-title">
+          <PlazaCatalogHeader
+            :pack-count="packGroups.length"
+            :model-count="visibleModels.length"
+            :sort-options="SORT_OPTIONS"
+            :sort-by="sortBy"
+            @update:sortBy="sortBy = $event"
+          />
 
-      <div class="side__block">
-        <button type="button" class="side__toggle" @click="openGroups.ctx = !openGroups.ctx">
-          <span>上下文长度</span>
-          <ChevronDown :size="16" :class="{ open: openGroups.ctx }" />
-        </button>
-        <div v-show="openGroups.ctx" class="chips">
-          <button
-            v-for="b in facets?.ctxBuckets || []"
-            :key="b.id"
-            type="button"
-            class="chip"
-            :class="{ 'is-on': String(filters.ctxMin) === String(b.min) }"
-            @click="toggleChip('ctxMin', String(b.min))"
-          >
-            {{ b.label }}
-          </button>
-        </div>
-      </div>
+          <PlazaFilterBar
+            ref="filterBarComp"
+            :filters="filters"
+            :group-options="groupOptions"
+            :filter-groups="FILTER_GROUPS"
+            :primary-filters="PRIMARY_FILTERS"
+            :secondary-filters="SECONDARY_FILTERS"
+            :more-open="moreOpen"
+            :open-pop="openPop"
+            :has-active-filter="hasActiveFilter"
+            :active-field-count="activeFieldCount"
+            :applied-tags="appliedTags"
+            :sort-options="SORT_OPTIONS"
+            :sort-by="sortBy"
+            :sheet-open="mobileSheetOpen"
+            @update:openPop="openPop = $event"
+            @update:moreOpen="moreOpen = $event"
+            @update:sortBy="sortBy = $event"
+            @select-option="selectOption"
+            @clear-group="clearGroup"
+            @toggle-hot="toggleHot"
+            @reset="resetFilters"
+            @remove-applied="removeApplied"
+            @open-sheet="openSheet"
+          />
 
-      <div class="side__block">
-        <button type="button" class="side__toggle" @click="openGroups.price = !openGroups.price">
-          <span>提示词定价</span>
-          <ChevronDown :size="16" :class="{ open: openGroups.price }" />
-        </button>
-        <div v-show="openGroups.price" class="chips">
-          <button
-            v-for="b in facets?.priceBuckets || []"
-            :key="b.id"
-            type="button"
-            class="chip"
-            :class="{ 'is-on': String(filters.priceInMax) === String(b.maxCents) }"
-            @click="toggleChip('priceInMax', String(b.maxCents))"
-          >
-            {{ b.label }}
-          </button>
-        </div>
-      </div>
-
-      <div class="side__block">
-        <button type="button" class="side__toggle" @click="openGroups.scene = !openGroups.scene">
-          <span>应用场景</span>
-          <ChevronDown :size="16" :class="{ open: openGroups.scene }" />
-        </button>
-        <div v-show="openGroups.scene" class="chips">
-          <button
-            v-for="s in facets?.scenes || []"
-            :key="'sc-' + s"
-            type="button"
-            class="chip"
-            :class="{ 'is-on': filters.scene === s }"
-            @click="toggleChip('scene', s)"
-          >
-            {{ s }}
-          </button>
-        </div>
-      </div>
-
-      <div class="side__block">
-        <button type="button" class="side__toggle" @click="openGroups.params = !openGroups.params">
-          <span>支持参数</span>
-          <ChevronDown :size="16" :class="{ open: openGroups.params }" />
-        </button>
-        <div v-show="openGroups.params" class="chips">
-          <button
-            v-for="p in facets?.supportParams || []"
-            :key="'sp-' + p"
-            type="button"
-            class="chip"
-            :class="{ 'is-on': filters.supportParam === p }"
-            @click="toggleChip('supportParam', p)"
-          >
-            {{ p }}
-          </button>
-        </div>
-      </div>
-
-      <div class="side__block">
-        <button type="button" class="side__toggle" @click="openGroups.provider = !openGroups.provider">
-          <span>厂商</span>
-          <ChevronDown :size="16" :class="{ open: openGroups.provider }" />
-        </button>
-        <div v-show="openGroups.provider" class="chips">
-          <button
-            v-for="p in facets?.providers || []"
-            :key="p.id"
-            type="button"
-            class="chip"
-            :class="{ 'is-on': filters.providerId === String(p.id) }"
-            @click="toggleChip('providerId', String(p.id))"
-          >
-            {{ p.shortName || p.name }}
-          </button>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        class="chip chip--block"
-        :class="{ 'is-on': filters.hotPick }"
-        @click="filters.hotPick = !filters.hotPick"
-      >
-        <Sparkles :size="14" />
-        仅看热门精选
-      </button>
-    </aside>
-
-    <div class="main">
-      <header class="main__head">
-        <div class="main__title">
-          <h1>模型广场</h1>
-          <p>共 {{ sortedModels.length }} 个模型</p>
-        </div>
-        <div class="main__tools">
-          <label class="search">
-            <Search :size="15" />
-            <input
-              v-model="filters.q"
-              type="search"
-              placeholder="搜索模型"
-              @input="onSearchInput"
+          <div v-if="visibleModels.length" class="pv-stage">
+            <PlazaPackRail
+              :packs="packGroups"
+              :active-pack-id="activePackId"
+              @select-pack="selectPack"
             />
-          </label>
-          <select v-model="sortBy" class="select" aria-label="排序">
-            <option value="default">推荐排序</option>
-            <option value="priceIn">输入价从低到高</option>
-            <option value="priceOut">输出价从低到高</option>
-            <option value="save">优惠幅度优先</option>
-            <option value="ctx">上下文从大到小</option>
-          </select>
-        </div>
-      </header>
 
-      <div class="cats" role="tablist" aria-label="模型种类">
-        <button
-          v-for="tab in CATEGORY_TABS"
-          :key="tab.id"
-          type="button"
-          role="tab"
-          class="cat"
-          :class="{ 'is-on': filters.category === tab.id }"
-          :aria-selected="filters.category === tab.id"
-          @click="filters.category = tab.id"
-        >
-          <span class="cat__label">{{ tab.label }}</span>
-          <span class="cat__n tabular">{{ categoryCount(tab.id) }}</span>
-        </button>
-      </div>
-
-      <div v-if="loading" class="state" role="status">
-        <LoaderCircle :size="22" class="spin" />
-        <span>加载中…</span>
-      </div>
-      <div v-else-if="error" class="state state--error" role="alert">
-        <p>{{ error }}</p>
-        <button type="button" class="btn-dark" @click="loadModels">重试</button>
-      </div>
-      <div v-else-if="!sortedModels.length" class="state">
-        <p>没有符合条件的模型，试试重置筛选。</p>
-        <button type="button" class="btn-outline" @click="resetFilters">重置筛选</button>
-      </div>
-
-      <ul v-else class="grid">
-        <li v-for="m in sortedModels" :key="m.id" class="card">
-          <RouterLink class="card__hit" :to="`/plaza/${encodeURIComponent(m.modelCode)}`">
-            <div class="card__top">
-              <div class="mark">{{ markOf(m) }}</div>
-              <div class="card__title">
-                <div class="card__name-row">
-                  <h2>{{ m.displayName }}</h2>
-                  <span v-if="badgeOf(m)" class="badge">{{ badgeOf(m) }}</span>
-                  <span v-if="m.hotPick === 1" class="hot">热门</span>
-                </div>
-                <div class="card__code tabular">{{ m.modelCode }}</div>
-              </div>
+            <div class="pv-grid">
+              <PlazaModelCard
+                v-for="m in activePackModels"
+                :key="m.modelCode || m.id"
+                :model="m"
+                :compared="isCompared(m.modelCode)"
+                @toggle-compare="toggleCompare"
+              />
             </div>
-
-            <p class="card__brief">{{ m.brief || '统一 Key 可调用。' }}</p>
-            <p v-if="m.routeBlurb" class="card__route">{{ m.routeBlurb }}</p>
-
-            <div class="card__panel">
-              <div class="card__mods">
-                <span
-                  v-for="t in splitCsv(m.inputModalities).slice(0, 3)"
-                  :key="'i' + t"
-                  class="mod"
-                >入 {{ t }}</span>
-                <span
-                  v-for="t in splitCsv(m.outputModalities).slice(0, 2)"
-                  :key="'o' + t"
-                  class="mod"
-                >出 {{ t }}</span>
-              </div>
-              <div class="card__specs">
-                <div>
-                  <span class="spec-k">厂商</span>
-                  <strong>{{ m.providerShort || m.providerName || '—' }}</strong>
-                </div>
-                <div>
-                  <span class="spec-k">上下文</span>
-                  <strong class="tabular">{{ fmtCtx(m.ctxLength) }}</strong>
-                </div>
-                <div>
-                  <span class="spec-k">输入</span>
-                  <strong class="now tabular">{{ formatYuanPerMillion(m.priceIn) }}/M</strong>
-                  <s
-                    v-if="m.officialPriceIn != null && Number(m.officialPriceIn) > Number(m.priceIn)"
-                    class="tabular"
-                  >{{ formatYuanPerMillion(m.officialPriceIn) }}</s>
-                </div>
-                <div>
-                  <span class="spec-k">输出</span>
-                  <strong class="now tabular">{{ formatYuanPerMillion(m.priceOut) }}/M</strong>
-                  <s
-                    v-if="m.officialPriceOut != null && Number(m.officialPriceOut) > Number(m.priceOut)"
-                    class="tabular"
-                  >{{ formatYuanPerMillion(m.officialPriceOut) }}</s>
-                </div>
-              </div>
-            </div>
-          </RouterLink>
-
-          <div class="card__foot">
-            <span class="kind">{{ categoryLabel(m.category) }}</span>
-            <RouterLink class="btn-dark" :to="`/plaza/${encodeURIComponent(m.modelCode)}`">
-              查看详情
-              <ArrowRight :size="14" />
-            </RouterLink>
           </div>
-        </li>
-      </ul>
+
+          <PlazaStatePanel v-else mode="empty" :has-active-filter="hasActiveFilter" @reset="resetFilters" />
+        </section>
+      </template>
     </div>
+
+    <PlazaMobileSheet
+      :open="mobileSheetOpen"
+      :filters="filters"
+      :group-options="groupOptions"
+      :filter-groups="FILTER_GROUPS"
+      :filter-keys="ALL_FILTERS"
+      :result-count="visibleModels.length"
+      @close="closeSheet"
+      @reset="resetFilters"
+      @select-option="selectOption"
+    />
+
+    <PlazaCompareDrawer
+      :models="compareModels"
+      :open="compareOpen"
+      :sheet-open="mobileSheetOpen"
+      @open="openCompareDrawer"
+      @close="closeCompareDrawer"
+      @clear="clearCompare"
+      @remove="toggleCompare"
+    />
+
+    <div v-if="toastMessage" class="pv-toast" role="status">{{ toastMessage }}</div>
   </section>
 </template>
 
 <style scoped>
-.plaza {
-  display: grid;
-  grid-template-columns: 268px minmax(0, 1fr);
+.pv {
+  --pv-border: rgba(15, 23, 42, 0.09);
+  --pv-border-strong: rgba(15, 23, 42, 0.14);
+  --pv-muted: var(--zs-text-muted);
+  color: var(--zs-text);
+  background:
+    radial-gradient(1100px 480px at 86% -6%, rgba(146, 196, 255, 0.34), transparent 70%),
+    linear-gradient(180deg, #f8fbff 0%, #f2f7fe 42%, #f5f9ff 100%);
+  padding-bottom: 28px;
+}
+
+.pv *,
+.pv *::before,
+.pv *::after {
+  box-sizing: border-box;
+}
+
+.pv-shell {
   width: 100%;
-  min-height: calc(100vh - var(--zs-nav-h));
-  background: #f5f7fb;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px 24px 52px;
 }
 
-.side {
-  position: sticky;
-  top: var(--zs-nav-h);
-  align-self: start;
-  height: calc(100vh - var(--zs-nav-h));
-  overflow: auto;
-  padding: 18px 14px 28px 18px;
-  background: #fff;
-  border-right: 1px solid #e8ecf2;
+.pv-catalog {
+  margin-top: 14px;
 }
 
-.side__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
+.pv-stage {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  align-items: start;
+  gap: 22px;
+  margin-top: 12px;
 }
 
-.side__head h2 {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 750;
-  color: #0f172a;
+.pv-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  isolation: isolate;
+  gap: 16px;
+  min-width: 0;
+  padding-bottom: 10px;
 }
 
-.icon-btn {
-  width: 30px;
-  height: 30px;
-  border: 0;
+.pv-grid::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 10px;
+  right: 3%;
+  left: 3%;
+  height: 300px;
+  background: radial-gradient(ellipse at 50% 45%, rgba(141, 198, 255, 0.35), rgba(141, 198, 255, 0) 68%);
+  filter: blur(12px);
+  pointer-events: none;
+}
+
+.pv-toast {
+  position: fixed;
+  bottom: 86px;
+  left: 50%;
+  z-index: 200;
+  max-width: calc(100vw - 32px);
+  padding: 8px 14px;
   border-radius: 8px;
-  background: #f3f5f9;
-  color: #64748b;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-
-.icon-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.side__block {
-  padding: 8px 0;
-  border-top: 1px solid #eef1f6;
-}
-
-.side__toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border: 0;
-  background: transparent;
-  padding: 6px 2px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: #334155;
-  cursor: pointer;
-}
-
-.side__toggle svg {
-  transition: transform 0.15s ease;
-  color: #94a3b8;
-}
-
-.side__toggle svg.open {
-  transform: rotate(180deg);
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px 0 2px;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid #e6e9ef;
-  background: #f8fafc;
-  color: #475569;
-  font-size: 0.76rem;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.chip.is-on {
-  border-color: rgba(37, 99, 235, 0.45);
-  background: #eff6ff;
-  color: #1d4ed8;
-}
-
-.chip--block {
-  width: 100%;
-  justify-content: center;
-  margin-top: 10px;
-  height: 36px;
-}
-
-.main {
-  min-width: 0;
-  padding: 22px 24px 48px;
-  background: #f5f7fb;
-}
-
-.main__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 14px;
-  margin-bottom: 16px;
-}
-
-.main__title h1 {
-  margin: 0 0 4px;
-  font-size: 1.55rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  color: #0f172a;
-}
-
-.main__title p {
-  margin: 0;
-  font-size: 0.88rem;
-  color: #64748b;
-}
-
-.main__tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: min(240px, 100%);
-  height: 38px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
-  background: #fff;
-  color: #94a3b8;
-}
-
-.search input {
-  flex: 1;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: #0f172a;
-  font-size: 0.88rem;
-}
-
-.select {
-  height: 38px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
-  background: #fff;
-  font-weight: 650;
-  color: #475569;
-}
-
-.cats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 18px;
-}
-
-.cat {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 0 14px;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  background: #fff;
-  color: #64748b;
-  font-size: 0.86rem;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.cat.is-on {
-  background: #111827;
-  border-color: #111827;
+  background: #0f172a;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.2);
   color: #fff;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
 }
 
-.cat__n {
-  font-size: 0.78rem;
-  opacity: 0.72;
-  font-variant-numeric: tabular-nums;
+@media (max-width: 1080px) {
+  .pv-stage {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
 }
 
-.state {
-  min-height: 280px;
-  display: grid;
-  place-content: center;
-  gap: 12px;
-  justify-items: center;
-  border-radius: 14px;
-  border: 1px dashed #d5dbe6;
-  background: #fff;
-  color: #64748b;
-  padding: 40px 16px;
+@media (max-width: 920px) {
+  .pv-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
 }
 
-.state--error {
-  color: #dc2626;
-}
+@media (max-width: 820px) {
+  .pv-shell {
+        padding: 14px 16px 40px;
+      }
 
-.spin {
-  animation: spin 0.9s linear infinite;
-  color: #2563eb;
-}
+  .pv-catalog {
+        margin-top: 12px;
+      }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
+  .pv-stage {
+        gap: 10px;
+        margin-top: 10px;
+      }
 
-.grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
+  .pv-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
 
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 100%;
-  padding: 18px;
-  border-radius: 14px;
-  background: #fff;
-  border: 1px solid #e8ecf2;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.card:hover {
-  border-color: rgba(37, 99, 235, 0.35);
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.07);
-}
-
-.card__hit {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  color: inherit;
-  text-decoration: none;
-  min-width: 0;
-  flex: 1;
-}
-
-.card__top {
-  display: flex;
-  gap: 12px;
-  min-width: 0;
-}
-
-.mark {
-  flex-shrink: 0;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  font-weight: 800;
-  color: #1d4ed8;
-  background: linear-gradient(145deg, #eff6ff, #dbeafe);
-}
-
-.card__title {
-  min-width: 0;
-}
-
-.card__name-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.card__name-row h2 {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 750;
-  color: #0f172a;
-}
-
-.badge {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(16, 185, 129, 0.12);
-  color: #047857;
-  font-size: 0.7rem;
-  font-weight: 700;
-}
-
-.hot {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-size: 0.7rem;
-  font-weight: 700;
-}
-
-.card__code {
-  margin-top: 3px;
-  font-family: var(--zs-font-mono);
-  font-size: 0.72rem;
-  color: #94a3b8;
-}
-
-.card__brief {
-  margin: 0;
-  font-size: 0.88rem;
-  line-height: 1.55;
-  color: #475569;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.card__route {
-  margin: 0;
-  font-size: 0.8rem;
-  line-height: 1.55;
-  color: #64748b;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.card__panel {
-  margin-top: auto;
-  padding: 12px;
-  border-radius: 10px;
-  background: #f5f7fb;
-}
-
-.card__mods {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-.mod {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #fff;
-  border: 1px solid #e6e9ef;
-  font-size: 0.7rem;
-  color: #64748b;
-}
-
-.card__specs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 14px;
-  font-size: 0.8rem;
-}
-
-.card__specs > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-
-.spec-k {
-  color: #94a3b8;
-}
-
-.card__specs strong {
-  color: #0f172a;
-  font-weight: 700;
-}
-
-.card__specs .now {
-  color: #059669;
-}
-
-.card__specs s {
-  color: #94a3b8;
-  font-size: 0.72rem;
-}
-
-.card__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.kind {
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid #e6e9ef;
-  color: #64748b;
-  font-size: 0.72rem;
-  font-weight: 650;
-}
-
-.btn-dark,
-.btn-outline {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 9px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  text-decoration: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.btn-dark {
-  background: #111827;
-  color: #fff;
-}
-
-.btn-dark:hover {
-  background: #2563eb;
-}
-
-.btn-outline {
-  border: 1px solid #cbd5e1;
-  background: #fff;
-  color: #334155;
-}
-
-@media (max-width: 1180px) {
-  .plaza {
-    grid-template-columns: 240px minmax(0, 1fr);
-  }
-
-  .main {
-    padding: 18px 16px 40px;
-  }
-}
-
-@media (max-width: 980px) {
-  .plaza {
-    grid-template-columns: 1fr;
-  }
-
-  .side {
-    position: static;
-    height: auto;
-    max-height: none;
-    border-right: 0;
-    border-bottom: 1px solid #e8ecf2;
-  }
-
-  .grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 640px) {
-  .main {
-    padding: 14px 12px 36px;
-  }
-
-  .side {
-    padding: 14px 12px 18px;
-  }
-
-  .card__specs {
-    grid-template-columns: 1fr;
-  }
+  .pv-toast {
+        bottom: 76px;
+      }
 }
 </style>

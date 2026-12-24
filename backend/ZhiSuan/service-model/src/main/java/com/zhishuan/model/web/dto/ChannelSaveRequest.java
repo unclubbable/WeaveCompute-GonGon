@@ -13,6 +13,7 @@ public class ChannelSaveRequest {
     private String baseUrl;
     private String protocol;
     private Integer priority;
+    private String remark;
     private Integer status;
 
     public Long getProviderId() { return providerId; }
@@ -25,6 +26,8 @@ public class ChannelSaveRequest {
     public void setProtocol(String protocol) { this.protocol = protocol; }
     public Integer getPriority() { return priority; }
     public void setPriority(Integer priority) { this.priority = priority; }
+    public String getRemark() { return remark; }
+    public void setRemark(String remark) { this.remark = remark; }
     public Integer getStatus() { return status; }
     public void setStatus(Integer status) { this.status = status; }
 }

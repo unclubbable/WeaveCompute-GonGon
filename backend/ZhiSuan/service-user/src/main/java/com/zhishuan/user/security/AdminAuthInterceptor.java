@@ -2,6 +2,8 @@ package com.zhishuan.user.security;
 
 import com.zhishuan.common.exception.BusinessException;
 import com.zhishuan.common.result.ResultCode;
+import com.zhishuan.common.security.AdminPrincipal;
+import com.zhishuan.common.security.RequirePermChecker;
 import com.zhishuan.user.domain.UserRow;
 import com.zhishuan.user.repo.RoleRepository;
 import com.zhishuan.user.repo.UserRepository;
@@ -53,10 +55,11 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
 
         List<String> roles = roleRepository.listRoleCodes(userId);
         List<String> perms = roleRepository.listPermCodes(userId);
-        request.setAttribute(
-                AdminPrincipal.REQUEST_ATTR,
-                new AdminPrincipal(userId, user.getPhone(), user.getNickname(), roles, perms)
+        AdminPrincipal principal = new AdminPrincipal(
+                userId, user.getPhone(), user.getNickname(), roles, perms
         );
+        request.setAttribute(AdminPrincipal.REQUEST_ATTR, principal);
+        RequirePermChecker.checkAnnotation(request, handler, principal);
         return true;
     }
 }

@@ -3,11 +3,16 @@ package com.zhishuan.model.service;
 import com.zhishuan.common.exception.BusinessException;
 import com.zhishuan.common.result.ResultCode;
 import com.zhishuan.model.config.StorageProperties;
+import com.zhishuan.model.repo.CatalogRepository;
 import com.zhishuan.model.repo.ChannelKeyRepository;
 import com.zhishuan.model.repo.ChannelRepository;
 import com.zhishuan.model.repo.ContractRepository;
 import com.zhishuan.model.repo.FileRepository;
+import com.zhishuan.model.repo.ModelRouteRepository;
 import com.zhishuan.model.repo.ProviderRepository;
+import com.zhishuan.model.support.LogoUrlValidator;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -18,7 +23,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -31,20 +39,29 @@ public class SupplyAdminService {
     private final FileRepository fileRepository;
     private final ChannelRepository channelRepository;
     private final ChannelKeyRepository channelKeyRepository;
+    private final CatalogRepository catalogRepository;
+    private final ModelRouteRepository modelRouteRepository;
     private final StorageProperties storageProperties;
+    private final PlazaCatalogCache plazaCatalogCache;
 
     public SupplyAdminService(ProviderRepository providerRepository,
                               ContractRepository contractRepository,
                               FileRepository fileRepository,
                               ChannelRepository channelRepository,
                               ChannelKeyRepository channelKeyRepository,
-                              StorageProperties storageProperties) {
+                              CatalogRepository catalogRepository,
+                              ModelRouteRepository modelRouteRepository,
+                              StorageProperties storageProperties,
+                              PlazaCatalogCache plazaCatalogCache) {
         this.providerRepository = providerRepository;
         this.contractRepository = contractRepository;
         this.fileRepository = fileRepository;
         this.channelRepository = channelRepository;
         this.channelKeyRepository = channelKeyRepository;
+        this.catalogRepository = catalogRepository;
+        this.modelRouteRepository = modelRouteRepository;
         this.storageProperties = storageProperties;
+        this.plazaCatalogCache = plazaCatalogCache;
     }
 
     // ---------- provider ----------
@@ -63,9 +80,11 @@ public class SupplyAdminService {
 
     public Map<String, Object> createProvider(String name, String shortName, String logoUrl, String contact, String remark, Integer status) {
         requireText(name, "厂商名称不能为空");
+        String normalizedLogoUrl = LogoUrlValidator.normalizeAndValidate(logoUrl);
         int st = status == null ? 1 : status;
-        long id = providerRepository.insert(name.trim(), emptyToNull(shortName), emptyToNull(logoUrl),
+        long id = providerRepository.insert(name.trim(), emptyToNull(shortName), normalizedLogoUrl,
                 emptyToNull(contact), emptyToNull(remark), st);
+        plazaCatalogCache.evict();
         return getProvider(id);
     }
 
@@ -73,15 +92,18 @@ public class SupplyAdminService {
                                               String contact, String remark, Integer status) {
         getProvider(id);
         requireText(name, "厂商名称不能为空");
+        String normalizedLogoUrl = LogoUrlValidator.normalizeAndValidate(logoUrl);
         int st = status == null ? 1 : status;
-        providerRepository.update(id, name.trim(), emptyToNull(shortName), emptyToNull(logoUrl),
+        providerRepository.update(id, name.trim(), emptyToNull(shortName), normalizedLogoUrl,
                 emptyToNull(contact), emptyToNull(remark), st);
+        plazaCatalogCache.evict();
         return getProvider(id);
     }
 
     public Map<String, Object> setProviderStatus(long id, int status) {
         getProvider(id);
         providerRepository.updateStatus(id, status);
+        plazaCatalogCache.evict();
         return getProvider(id);
     }
 
@@ -191,10 +213,30 @@ public class SupplyAdminService {
         return row;
     }
 
+    /** 本机合同附件下载（LOCAL storage）。 */
+    public Resource loadLocalFile(long id) {
+        Map<String, Object> row = getFile(id);
+        String storage = String.valueOf(row.get("storage"));
+        String localPath = row.get("localPath") == null ? null : String.valueOf(row.get("localPath"));
+        if (!"LOCAL".equalsIgnoreCase(storage) || !StringUtils.hasText(localPath)) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "该文件不支持预览下载");
+        }
+        Path path = Paths.get(localPath);
+        if (!Files.exists(path)) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "文件实体不存在");
+        }
+        return new FileSystemResource(path);
+    }
+
     // ---------- channel ----------
 
     public List<Map<String, Object>> listChannels(Long providerId) {
-        return channelRepository.list(providerId);
+        List<Map<String, Object>> rows = channelRepository.list(providerId);
+        List<Map<String, Object>> out = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            out.add(enrichChannel(row));
+        }
+        return out;
     }
 
     public Map<String, Object> getChannel(long id) {
@@ -202,11 +244,11 @@ public class SupplyAdminService {
         if (row == null) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "渠道不存在");
         }
-        return row;
+        return enrichChannel(row);
     }
 
     public Map<String, Object> createChannel(long providerId, String name, String baseUrl,
-                                             String protocol, Integer priority, Integer status) {
+                                             String protocol, Integer priority, String remark, Integer status) {
         if (!providerRepository.exists(providerId)) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "厂商不存在");
         }
@@ -215,19 +257,21 @@ public class SupplyAdminService {
         String proto = StringUtils.hasText(protocol) ? protocol.trim() : "openai";
         int pri = priority == null ? 0 : priority;
         int st = status == null ? 1 : status;
-        long id = channelRepository.insert(providerId, name.trim(), baseUrl.trim(), proto, pri, st);
+        long id = channelRepository.insert(
+                providerId, name.trim(), baseUrl.trim(), proto, pri, emptyToNull(remark), st
+        );
         return getChannel(id);
     }
 
     public Map<String, Object> updateChannel(long id, String name, String baseUrl,
-                                             String protocol, Integer priority, Integer status) {
+                                             String protocol, Integer priority, String remark, Integer status) {
         getChannel(id);
         requireText(name, "渠道名称不能为空");
         requireText(baseUrl, "baseUrl 不能为空");
         String proto = StringUtils.hasText(protocol) ? protocol.trim() : "openai";
         int pri = priority == null ? 0 : priority;
         int st = status == null ? 1 : status;
-        channelRepository.update(id, name.trim(), baseUrl.trim(), proto, pri, st);
+        channelRepository.update(id, name.trim(), baseUrl.trim(), proto, pri, emptyToNull(remark), st);
         return getChannel(id);
     }
 
@@ -268,6 +312,66 @@ public class SupplyAdminService {
         }
         channelKeyRepository.updateStatus(id, status);
         return channelKeyRepository.findById(id);
+    }
+
+    private Map<String, Object> enrichChannel(Map<String, Object> row) {
+        Map<String, Object> out = new LinkedHashMap<>(row);
+        long providerId = ((Number) row.get("providerId")).longValue();
+        Map<String, Object> provider = providerRepository.findById(providerId);
+        if (provider != null) {
+            out.put("providerName", provider.get("name"));
+            out.put("providerShort", provider.get("shortName"));
+            out.put("providerLogo", provider.get("logoUrl"));
+        }
+        Map<String, Object> contract = contractRepository.findActiveByProvider(providerId);
+        out.put("hasActiveContract", contract != null);
+        if (contract != null) {
+            out.put("activeContractId", contract.get("id"));
+            out.put("activeContractTitle", contract.get("title"));
+            out.put("costIn", contract.get("costIn"));
+            out.put("costOut", contract.get("costOut"));
+        }
+        long channelId = ((Number) row.get("id")).longValue();
+        LinkedHashMap<Long, Map<String, Object>> linkedMap = new LinkedHashMap<>();
+        for (Map<String, Object> cat : catalogRepository.list(null, null, null, null, null)) {
+            Object cid = cat.get("channelId");
+            if (cid != null && ((Number) cid).longValue() == channelId) {
+                putLinkedCatalog(linkedMap, cat, provider);
+            }
+        }
+        for (Long catalogId : modelRouteRepository.listCatalogIdsByChannelId(channelId)) {
+            if (linkedMap.containsKey(catalogId)) {
+                continue;
+            }
+            Map<String, Object> cat = catalogRepository.findById(catalogId);
+            if (cat != null) {
+                putLinkedCatalog(linkedMap, cat, provider);
+            }
+        }
+        out.put("catalogModels", new ArrayList<>(linkedMap.values()));
+        return out;
+    }
+
+    private static void putLinkedCatalog(LinkedHashMap<Long, Map<String, Object>> map,
+                                         Map<String, Object> cat, Map<String, Object> provider) {
+        long id = ((Number) cat.get("id")).longValue();
+        Map<String, Object> m = new HashMap<>();
+        m.put("id", id);
+        m.put("modelCode", cat.get("modelCode"));
+        m.put("displayName", cat.get("displayName"));
+        m.put("status", cat.get("status"));
+        m.put("logoUrl", cat.get("logoUrl"));
+        m.put("markLetter", cat.get("markLetter"));
+        m.put("category", cat.get("category"));
+        m.put("series", cat.get("series"));
+        m.put("priceIn", cat.get("priceIn"));
+        m.put("priceOut", cat.get("priceOut"));
+        m.put("ctxLength", cat.get("ctxLength"));
+        m.put("providerId", cat.get("providerId"));
+        m.put("providerName", provider == null ? null : provider.get("name"));
+        m.put("providerShort", provider == null ? null : provider.get("shortName"));
+        m.put("providerLogo", provider == null ? null : provider.get("logoUrl"));
+        map.put(id, m);
     }
 
     private static void requireText(String v, String msg) {
