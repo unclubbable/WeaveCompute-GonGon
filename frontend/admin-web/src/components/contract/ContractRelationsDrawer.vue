@@ -82,7 +82,7 @@ function downloadContract() {
                   <span>{{ contract.title }}</span>
                   <span class="state" :class="contract.status === 1 ? 'on' : 'off'">{{ contract.status === 1 ? '生效' : '失效' }}</span>
                 </div>
-                <div class="ed__hero-sub"><span class="mono">contract #{{ contract.id }}</span> · {{ contract.versionNo }} · {{ providerNameForContract(contract) }}</div>
+                <div class="ed__hero-sub">{{ contract.versionNo }} · {{ providerNameForContract(contract) }}</div>
               </div>
             </div>
           </div>
@@ -144,7 +144,7 @@ function downloadContract() {
           </section>
 
           <section class="ed__section">
-            <h3>合同附件 <span class="count">{{ contract.fileId ? `附件 #${contract.fileId}` : '未上传' }}</span></h3>
+            <h3>合同附件 <span class="count">{{ contract.fileId ? '已上传' : '未上传' }}</span></h3>
             <p v-if="!contract.fileId" class="ed__empty">尚未上传合同附件。</p>
             <div v-if="contract.fileId" class="ed__actions">
               <el-button size="small" @click="previewContract">

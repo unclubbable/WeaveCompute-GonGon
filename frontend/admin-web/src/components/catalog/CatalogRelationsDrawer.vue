@@ -4,6 +4,7 @@ import EntityDrawer from '../EntityDrawer.vue'
 import ModelCover from '../ModelCover.vue'
 import AppIcon from '../AppIcon.vue'
 import { fmtSignedYuan, fmtYuan } from '../../utils/format.js'
+import { isChatEligible } from '../../utils/catalogChat.js'
 
 const props = defineProps({
   model: { type: Object, default: null },
@@ -70,7 +71,7 @@ function flagsOf(row) {
   return [
     { label: 'C 端可见', on: row.visibleC === 1 },
     { label: 'B 端调用', on: row.visibleB === 1 },
-    { label: '可问答', on: row.chatEnabled === 1 },
+    { label: '可问答', on: isChatEligible(row) },
     { label: '热门', on: row.hotPick === 1 },
     { label: row.status === 1 ? '已上架' : '已下架', on: row.status === 1 },
   ]
@@ -129,7 +130,7 @@ function goContract(contractId) {
                 <span class="rel-tile__k">合同</span>
                 <span class="rel-tile__v">{{ relContract.title }}</span>
                 <span class="rel-tile__s">
-                  {{ relContract.versionNo ? `${relContract.versionNo} · ` : '' }}{{ relContract.status === 1 ? '生效' : relContract.status === 0 ? '失效' : '合同' }} · 采购 {{ fmtYuan(relContract.costIn) }} / {{ fmtYuan(relContract.costOut) }}{{ relContract.fileId ? ` · 附件 #${relContract.fileId}` : '' }}
+                  {{ relContract.versionNo ? `${relContract.versionNo} · ` : '' }}{{ relContract.status === 1 ? '生效' : relContract.status === 0 ? '失效' : '合同' }} · 采购 {{ fmtYuan(relContract.costIn) }} / {{ fmtYuan(relContract.costOut) }}{{ relContract.fileId ? ' · 已上传附件' : '' }}
                 </span>
               </span>
               <AppIcon class="rel-tile__chev" name="chevronRight" :size="14" />

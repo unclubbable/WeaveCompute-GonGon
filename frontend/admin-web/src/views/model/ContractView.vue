@@ -348,8 +348,6 @@ onBeforeUnmount(revokePreviewUrl)
                   <div class="modelcell__copy">
                     <div class="modelcell__name">{{ row.title }}</div>
                     <div class="modelcell__sub">
-                      <span class="mono">contract #{{ row.id }}</span>
-                      <span class="sep" />
                       <span>{{ row.startAt ? `${fmtDate(row.startAt)} 起` : '长期有效' }}</span>
                     </div>
                   </div>
@@ -370,7 +368,7 @@ onBeforeUnmount(revokePreviewUrl)
                 </div>
               </td>
               <td>
-                <span v-if="row.fileId" class="file-tag">附件 #{{ row.fileId }}</span>
+                <span v-if="row.fileId" class="file-tag">已上传</span>
                 <span v-else class="muted">未上传</span>
               </td>
               <td><span class="state" :class="row.status === 1 ? 'on' : 'off'">{{ row.status === 1 ? '生效' : '失效' }}</span></td>

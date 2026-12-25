@@ -20,5 +20,7 @@ zhishuan:
     base-url: http://127.0.0.1:8083
     # 须与 service-bill 的 zhishuan.internal.token 一致
     internal-token: CHANGE_ME
-  storage:
-    local-dir: ./data/model-files
+  oss:
+    # endpoint/region/bucket 可沿用 application.yml；此处填真实密钥
+    access-key-id: CHANGE_ME
+    access-key-secret: CHANGE_ME

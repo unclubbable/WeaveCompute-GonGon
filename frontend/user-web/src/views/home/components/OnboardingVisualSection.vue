@@ -124,7 +124,7 @@ onUnmounted(() => {
 
         <div class="ob-visual" role="tabpanel">
           <Transition name="stage-fade" mode="out-in">
-            <!-- Step 1 Visual: Key Vault & Gift Balance -->
+            <!-- 示意：统一 Key + 体验余额 -->
             <div v-if="activeStep === 0" key="step-1" class="stage-card">
               <div class="stage-card__bar">
                 <span class="stage-pill stage-pill--emerald">
@@ -172,7 +172,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Step 2 Visual: 1-Line Swap OR GPU 15s Provisioning -->
+            <!-- 示意：改 base_url / 启动 GPU 实例 -->
             <div v-else-if="activeStep === 1" key="step-2" class="stage-card">
               <div class="stage-card__bar">
                 <div class="sub-switch">
@@ -237,7 +237,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Step 3 Visual: Real-time Telemetry & Ledger -->
+            <!-- 示意：用量与账单明细 -->
             <div v-else key="step-3" class="stage-card">
               <div class="stage-card__bar">
                 <span class="stage-pill stage-pill--blue">

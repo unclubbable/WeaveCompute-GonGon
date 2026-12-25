@@ -12,12 +12,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 余额预警的「库外通知」出口（可选）。
+ * 余额预警的可选 MQ 通知。
  * <p>
- * 真相源是表 {@code zs_balance_alert}；站内列表 / ack / 用户阈值接口只读写库，<b>不经过本类、不依赖 MQ</b>。
- * 本类仅在「新建一条未处理预警」之后，若 {@code zhishuan.alert.mq-enabled=true}，再往 Rabbit
- * 发一条 {@code BALANCE_LOW} 事件，供以后短信/邮件/其它服务订阅。当前仓库无消费者；默认关闭。
- * 发送失败只记日志并返回 false，不回滚已插入的预警行，也不拖垮扣费主链路。
+ * 站内列表 / ack / 用户阈值以表 {@code zs_balance_alert} 为准，不经过本类、不依赖 MQ。
+ * 仅在新建未处理预警后，若 {@code zhishuan.alert.mq-enabled=true}，向 Rabbit 发
+ * {@code BALANCE_LOW}（供短信/邮件等订阅；本仓库暂无消费者，默认关闭）。
+ * 发送失败只记日志并返回 false，已插入的预警行不回滚，扣费流程不受影响。
  */
 @Service
 public class AlertNotifyService {
@@ -43,7 +43,7 @@ public class AlertNotifyService {
      */
     public boolean publishBalanceLow(long alertId, long userId, long availableCents, long thresholdCents) {
         if (!alertProperties.isMqEnabled()) {
-            log.info("余额预警站内已记 alertId={} userId={} available={} threshold={}（MQ 未开启，属预期）",
+            log.info("余额预警已写入库，跳过 MQ（mq-enabled=false） alertId={} userId={} available={} threshold={}",
                     alertId, userId, availableCents, thresholdCents);
             return false;
         }

@@ -13,7 +13,7 @@ public class AlertProperties {
      */
     private long thresholdCents = 100L;
     /**
-     * 是否在新建预警后再往 Rabbit 发事件（库外通知）。
+     * 是否在新建预警后再往 Rabbit 发事件。
      * 与站内 alerts HTTP 无关；默认 false。见 AlertNotifyService 类注释。
      */
     private boolean mqEnabled = false;

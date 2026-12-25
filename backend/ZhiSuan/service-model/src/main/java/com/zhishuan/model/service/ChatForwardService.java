@@ -29,6 +29,74 @@ import java.util.UUID;
 @Service
 public class ChatForwardService {
 
+    public static final class CompletionResult {
+        private final Map<String, Object> openaiResp;
+        private final String assistantContent;
+        private final int promptTokens;
+        private final int completionTokens;
+        private final long catalogId;
+        private final String modelCode;
+        private final Long channelId;
+        private final Long contractId;
+        private final String requestId;
+
+        public CompletionResult(Map<String, Object> openaiResp,
+                                String assistantContent,
+                                int promptTokens,
+                                int completionTokens,
+                                long catalogId,
+                                String modelCode,
+                                Long channelId,
+                                Long contractId,
+                                String requestId) {
+            this.openaiResp = openaiResp;
+            this.assistantContent = assistantContent;
+            this.promptTokens = promptTokens;
+            this.completionTokens = completionTokens;
+            this.catalogId = catalogId;
+            this.modelCode = modelCode;
+            this.channelId = channelId;
+            this.contractId = contractId;
+            this.requestId = requestId;
+        }
+
+        public Map<String, Object> getOpenaiResp() {
+            return openaiResp;
+        }
+
+        public String getAssistantContent() {
+            return assistantContent;
+        }
+
+        public int getPromptTokens() {
+            return promptTokens;
+        }
+
+        public int getCompletionTokens() {
+            return completionTokens;
+        }
+
+        public long getCatalogId() {
+            return catalogId;
+        }
+
+        public String getModelCode() {
+            return modelCode;
+        }
+
+        public Long getChannelId() {
+            return channelId;
+        }
+
+        public Long getContractId() {
+            return contractId;
+        }
+
+        public String getRequestId() {
+            return requestId;
+        }
+    }
+
     private final CatalogRepository catalogRepository;
     private final ChannelRepository channelRepository;
     private final ChannelKeyRepository channelKeyRepository;
@@ -70,12 +138,63 @@ public class ChatForwardService {
             throw new BusinessException(ResultCode.PARAM_ERROR, "model 不能为空");
         }
 
+        Object messagesObj = body.get("messages");
+        if (!(messagesObj instanceof List) || ((List<?>) messagesObj).isEmpty()) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "messages 不能为空");
+        }
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> messages = (List<Map<String, Object>>) messagesObj;
+
+        Double temperature = asDouble(body.get("temperature"));
+        Integer maxTokens = asInteger(body.get("max_tokens"));
+
+        CompletionResult result = complete(
+                principal.getUserId(),
+                principal.getKeyId(),
+                modelCode.trim(),
+                messages,
+                temperature,
+                maxTokens,
+                "API",
+                false
+        );
+        return result.getOpenaiResp();
+    }
+
+    /**
+     * 统一补全：校验目录/渠道/合同与余额 → 调上游或 mock → 三栏扣费。
+     *
+     * @param requireChatEnabled true 时要求目录 chat_enabled=1 且 visible_c=1（C 端问答）
+     */
+    public CompletionResult complete(long userId,
+                                     Long apiKeyId,
+                                     String modelCode,
+                                     List<Map<String, Object>> messages,
+                                     Double temperature,
+                                     Integer maxTokens,
+                                     String source,
+                                     boolean requireChatEnabled) {
+        if (!StringUtils.hasText(modelCode)) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "model 不能为空");
+        }
+        if (messages == null || messages.isEmpty()) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "messages 不能为空");
+        }
+
         Map<String, Object> catalog = catalogRepository.findByModelCode(modelCode.trim());
         if (catalog == null) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "模型不存在");
         }
         if (((Number) catalog.get("status")).intValue() != 1) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "模型未上架");
+        }
+        if (requireChatEnabled) {
+            if (((Number) catalog.get("visibleC")).intValue() != 1) {
+                throw new BusinessException(ResultCode.PARAM_ERROR, "模型不对 C 端开放");
+            }
+            if (((Number) catalog.get("chatEnabled")).intValue() != 1) {
+                throw new BusinessException(ResultCode.PARAM_ERROR, "模型未开放网页问答");
+            }
         }
         Long channelId = (Long) catalog.get("channelId");
         Long contractId = (Long) catalog.get("contractId");
@@ -92,7 +211,7 @@ public class ChatForwardService {
             throw new BusinessException(ResultCode.BUSINESS_ERROR, "合同未生效");
         }
 
-        long available = billClient.availableCents(principal.getUserId());
+        long available = billClient.availableCents(userId);
         if (available <= 0) {
             throw new BusinessException(ResultCode.BALANCE_NOT_ENOUGH);
         }
@@ -101,9 +220,16 @@ public class ChatForwardService {
         boolean mock = "mock".equalsIgnoreCase(protocol)
                 || String.valueOf(channel.get("baseUrl")).toLowerCase().startsWith("mock://");
 
-        Map<String, Object> upstreamBody = new HashMap<>(body);
+        Map<String, Object> upstreamBody = new HashMap<>();
         upstreamBody.put("model", modelCode.trim());
+        upstreamBody.put("messages", messages);
         upstreamBody.put("stream", false);
+        if (temperature != null) {
+            upstreamBody.put("temperature", temperature);
+        }
+        if (maxTokens != null && maxTokens > 0) {
+            upstreamBody.put("max_tokens", maxTokens);
+        }
 
         Map<String, Object> openaiResp;
         if (mock) {
@@ -120,6 +246,7 @@ public class ChatForwardService {
         int completionTokens = 0;
         Object usageObj = openaiResp.get("usage");
         if (usageObj instanceof Map) {
+            @SuppressWarnings("unchecked")
             Map<String, Object> usage = (Map<String, Object>) usageObj;
             promptTokens = asInt(usage.get("prompt_tokens"));
             completionTokens = asInt(usage.get("completion_tokens"));
@@ -128,21 +255,50 @@ public class ChatForwardService {
             throw new BusinessException(ResultCode.BUSINESS_ERROR, "上游用量异常");
         }
 
-        String requestId = "fwd-" + UUID.randomUUID().toString().replace("-", "");
+        String assistantContent = extractAssistantContent(openaiResp);
+        if (!StringUtils.hasText(assistantContent)) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "上游未返回助手内容");
+        }
+
+        String requestId = ("CHAT".equalsIgnoreCase(source) ? "chat-" : "fwd-")
+                + UUID.randomUUID().toString().replace("-", "");
         long priceIn = ((Number) catalog.get("priceIn")).longValue();
         long priceOut = ((Number) catalog.get("priceOut")).longValue();
         long costIn = ((Number) contract.get("costIn")).longValue();
         long costOut = ((Number) contract.get("costOut")).longValue();
         long catalogId = ((Number) catalog.get("id")).longValue();
+        String src = StringUtils.hasText(source) ? source.trim() : "API";
 
         billClient.chargeUsage(
-                principal.getUserId(), principal.getKeyId(), catalogId, modelCode.trim(),
+                userId, apiKeyId, catalogId, modelCode.trim(),
                 channelId, contractId,
                 promptTokens, completionTokens,
                 priceIn, priceOut, costIn, costOut,
-                "API", requestId
+                src, requestId
         );
-        return openaiResp;
+
+        return new CompletionResult(
+                openaiResp, assistantContent, promptTokens, completionTokens,
+                catalogId, modelCode.trim(), channelId, contractId, requestId
+        );
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String extractAssistantContent(Map<String, Object> openaiResp) {
+        Object choicesObj = openaiResp.get("choices");
+        if (!(choicesObj instanceof List) || ((List<?>) choicesObj).isEmpty()) {
+            return null;
+        }
+        Object first = ((List<?>) choicesObj).get(0);
+        if (!(first instanceof Map)) {
+            return null;
+        }
+        Object message = ((Map<String, Object>) first).get("message");
+        if (!(message instanceof Map)) {
+            return null;
+        }
+        Object content = ((Map<String, Object>) message).get("content");
+        return content == null ? null : String.valueOf(content);
     }
 
     private Map<String, Object> callUpstream(String baseUrl, String apiKey, Map<String, Object> body) {
@@ -174,7 +330,6 @@ public class ChatForwardService {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> mockCompletion(String modelCode, Map<String, Object> body) {
-        // 假桩用量抬到可产生至少 1 分扣费的量级，避免联调时 round 成 0
         int promptTokens = Math.max(estimatePromptTokens(body.get("messages")), 10_000);
         int completionTokens = 5_000;
         String content = "织算 mock 响应：模型 " + modelCode + " 已连通（假桩渠道，不访问真实上游）。";
@@ -238,6 +393,34 @@ public class ChatForwardService {
             return Integer.parseInt(String.valueOf(v));
         } catch (NumberFormatException ex) {
             return 0;
+        }
+    }
+
+    private static Double asDouble(Object v) {
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Number) {
+            return ((Number) v).doubleValue();
+        }
+        try {
+            return Double.parseDouble(String.valueOf(v).trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static Integer asInteger(Object v) {
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Number) {
+            return ((Number) v).intValue();
+        }
+        try {
+            return Integer.parseInt(String.valueOf(v).trim());
+        } catch (NumberFormatException ex) {
+            return null;
         }
     }
 }

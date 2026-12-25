@@ -11,11 +11,14 @@ import {
 } from '../../api/model.js'
 import { useAuthStore } from '../../stores/auth.js'
 import { fmtSignedYuan, fmtYuan } from '../../utils/format.js'
+import { isChatEligible } from '../../utils/catalogChat.js'
 import PageHeader from '../../components/PageHeader.vue'
 import AppIcon from '../../components/AppIcon.vue'
 import ModelCover from '../../components/ModelCover.vue'
 import CatalogRelationsDrawer from '../../components/catalog/CatalogRelationsDrawer.vue'
 import CatalogEditDialog from '../../components/catalog/CatalogEditDialog.vue'
+import CatalogQaFilter from '../../components/catalog/CatalogQaFilter.vue'
+import CatalogQaStatus from '../../components/catalog/CatalogQaStatus.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,7 +30,7 @@ const rows = ref([])
 const channels = ref([])
 const providers = ref([])
 const contracts = ref([])
-const filter = reactive({ status: '', providerId: '' })
+const filter = reactive({ status: '', providerId: '', qa: 'all' })
 const hoverId = ref(null)
 const drawerId = ref(null)
 
@@ -54,10 +57,17 @@ const counts = computed(() => ({
   off: rows.value.filter((r) => r.status !== 1).length,
 }))
 
+const qaCounts = computed(() => {
+  const yes = rows.value.filter((r) => isChatEligible(r)).length
+  return { all: rows.value.length, yes, no: rows.value.length - yes }
+})
+
 const visibleRows = computed(() =>
   rows.value.filter((r) => {
     if (filter.status !== '' && String(r.status) !== String(filter.status)) return false
     if (filter.providerId !== '' && filter.providerId != null && String(r.providerId) !== String(filter.providerId)) return false
+    if (filter.qa === 'yes' && !isChatEligible(r)) return false
+    if (filter.qa === 'no' && isChatEligible(r)) return false
     return true
   })
 )
@@ -295,6 +305,7 @@ watch(() => route.query.focus, (value) => {
           已下架<span class="n">{{ counts.off }}</span>
         </button>
       </div>
+      <CatalogQaFilter v-model="filter.qa" :counts="qaCounts" />
       <el-select v-model="filter.providerId" clearable placeholder="全部厂商" style="width: 176px" aria-label="按厂商筛选">
         <el-option v-for="p in providerOptions" :key="p.id" :label="p.name" :value="p.id" />
       </el-select>
@@ -310,6 +321,7 @@ watch(() => route.query.focus, (value) => {
             <col style="width: 156px" />
             <col style="width: 118px" />
             <col style="width: 62px" />
+            <col style="width: 146px" />
             <col style="width: 104px" />
           </colgroup>
           <thead>
@@ -319,6 +331,7 @@ watch(() => route.query.focus, (value) => {
               <th class="right">售价 / 底价</th>
               <th class="right">差价（入 / 出）</th>
               <th>状态</th>
+              <th>问答</th>
               <th class="right">操作</th>
             </tr>
           </thead>
@@ -398,6 +411,9 @@ watch(() => route.query.focus, (value) => {
               <td data-label="状态">
                 <span class="state" :class="row.status === 1 ? 'on' : 'off'">{{ row.status === 1 ? '上架' : '下架' }}</span>
               </td>
+              <td data-label="问答">
+                <CatalogQaStatus :model="row" :can-edit="canEdit" @edit="openEdit" />
+              </td>
               <td class="right" data-label="操作">
                 <div class="row-actions">
                   <template v-if="canEdit">
@@ -411,7 +427,7 @@ watch(() => route.query.focus, (value) => {
               </td>
             </tr>
             <tr v-if="!visibleRows.length && !loading">
-              <td colspan="6"><div class="sheet__empty">没有符合当前筛选的模型</div></td>
+              <td colspan="7"><div class="sheet__empty">没有符合当前筛选的模型</div></td>
             </tr>
           </tbody>
         </table>
@@ -450,7 +466,7 @@ watch(() => route.query.focus, (value) => {
 
 <style scoped>
 .catalog-table {
-  min-width: 840px;
+  min-width: 1040px;
 }
 .name-text {
   min-width: 0;
@@ -464,14 +480,39 @@ watch(() => route.query.focus, (value) => {
   gap: 9px;
   white-space: nowrap;
 }
-@media (max-width: 1120px) {
+@media (max-width: 1324px) and (min-width: 761px) {
   .catalog-table {
-    min-width: 900px;
+    min-width: 820px;
+  }
+  .catalog-table col:nth-child(4),
+  .catalog-table th:nth-child(4),
+  .catalog-table td:nth-child(4) {
+    display: none;
   }
 }
 @media (max-width: 760px) {
   .catalog-table {
     min-width: 0;
+  }
+  .btable.catalog-table td:nth-child(3) {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .btable.catalog-table td:nth-child(4) {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .btable.catalog-table td:nth-child(5) {
+    grid-column: 1;
+    grid-row: 4;
+  }
+  .btable.catalog-table td:nth-child(7) {
+    grid-column: 2;
+    grid-row: 4;
+  }
+  .btable.catalog-table td:nth-child(6) {
+    grid-column: 1 / -1;
+    grid-row: 5;
   }
 }
 </style>

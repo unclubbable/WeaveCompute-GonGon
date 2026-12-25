@@ -2,6 +2,7 @@ package com.zhishuan.bill.service;
 
 import com.zhishuan.bill.config.BillProperties;
 import com.zhishuan.bill.repo.UsageRepository;
+import com.zhishuan.bill.repo.UserAuthRepository;
 import com.zhishuan.bill.repo.WalletRepository;
 import com.zhishuan.common.exception.BusinessException;
 import com.zhishuan.common.result.ResultCode;
@@ -12,9 +13,12 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class BillingService {
@@ -23,15 +27,18 @@ public class BillingService {
 
     private final WalletRepository walletRepository;
     private final UsageRepository usageRepository;
+    private final UserAuthRepository userAuthRepository;
     private final BillProperties billProperties;
     private final AlertService alertService;
 
     public BillingService(WalletRepository walletRepository,
                           UsageRepository usageRepository,
+                          UserAuthRepository userAuthRepository,
                           BillProperties billProperties,
                           AlertService alertService) {
         this.walletRepository = walletRepository;
         this.usageRepository = usageRepository;
+        this.userAuthRepository = userAuthRepository;
         this.billProperties = billProperties;
         this.alertService = alertService;
     }
@@ -60,7 +67,30 @@ public class BillingService {
     }
 
     public List<Map<String, Object>> usageAdmin(Long userId, Integer limit) {
-        return usageRepository.listAdmin(userId, limit == null ? 50 : limit);
+        List<Map<String, Object>> rows = usageRepository.listAdmin(userId, limit == null ? 50 : limit);
+        if (rows.isEmpty()) {
+            return rows;
+        }
+        Set<Long> ids = new HashSet<>();
+        for (Map<String, Object> row : rows) {
+            Object raw = row.get("userId");
+            if (raw instanceof Number) {
+                ids.add(((Number) raw).longValue());
+            }
+        }
+        Map<Long, String> names = userAuthRepository.mapDisplayNames(ids);
+        List<Map<String, Object>> out = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> copy = new HashMap<>(row);
+            Object raw = row.get("userId");
+            if (raw instanceof Number) {
+                long uid = ((Number) raw).longValue();
+                String name = names.get(uid);
+                copy.put("nickname", StringUtils.hasText(name) ? name : ("用户" + uid));
+            }
+            out.add(copy);
+        }
+        return out;
     }
 
     @Transactional

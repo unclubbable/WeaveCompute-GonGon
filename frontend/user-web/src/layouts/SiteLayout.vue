@@ -1,15 +1,34 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, Menu, Sparkles, X } from 'lucide-vue-next'
 import BrandLogo from '../components/BrandLogo.vue'
+import { clearSession, getUser, isLoggedIn } from '../api/auth.js'
 
 const route = useRoute()
+const router = useRouter()
 const scrolled = ref(false)
 const mobileOpen = ref(false)
 const bannerVisible = ref(true)
 const noticeIdx = ref(0)
+const loggedIn = ref(isLoggedIn())
+const user = ref(getUser())
 let noticeTimer = 0
+
+const appShell = computed(() => Boolean(route.meta.appShell))
+
+function refreshAuth() {
+  loggedIn.value = isLoggedIn()
+  user.value = getUser()
+}
+
+function logout() {
+  clearSession()
+  refreshAuth()
+  if (route.meta.requiresAuth) {
+    router.push({ name: 'login', query: { redirect: route.fullPath } })
+  }
+}
 
 const notices = [
   {
@@ -52,8 +71,10 @@ watch(
 
 onMounted(() => {
   onScroll()
+  refreshAuth()
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('zs-auth-changed', refreshAuth)
   noticeTimer = window.setInterval(() => {
     noticeIdx.value = (noticeIdx.value + 1) % notices.length
   }, 4600)
@@ -62,13 +83,14 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('zs-auth-changed', refreshAuth)
   window.clearInterval(noticeTimer)
 })
 </script>
 
 <template>
-  <div class="site">
-    <div v-if="bannerVisible" class="promo-bar">
+  <div class="site" :class="{ 'site--app': appShell }">
+    <div v-if="bannerVisible && !appShell" class="promo-bar">
       <div class="promo-bar__track">
         <Transition name="promo-swap" mode="out-in">
           <RouterLink :key="noticeIdx" class="promo-bar__link" :to="currentNotice.to">
@@ -107,8 +129,14 @@ onUnmounted(() => {
         </nav>
 
         <div class="nav__actions">
-          <RouterLink class="nav__login" to="/login">登录</RouterLink>
-          <RouterLink class="nav__cta" to="/register">免费注册</RouterLink>
+          <template v-if="loggedIn">
+            <span class="nav__user">{{ user?.nickname || user?.phone || '已登录' }}</span>
+            <button type="button" class="nav__login" @click="logout">退出</button>
+          </template>
+          <template v-else>
+            <RouterLink class="nav__login" to="/login">登录</RouterLink>
+            <RouterLink class="nav__cta" to="/register">免费注册</RouterLink>
+          </template>
         </div>
 
         <button
@@ -137,10 +165,17 @@ onUnmounted(() => {
           </RouterLink>
         </nav>
         <div class="mobile-drawer__actions">
-          <RouterLink class="mobile-drawer__btn mobile-drawer__btn--ghost" to="/login">登录</RouterLink>
-          <RouterLink class="mobile-drawer__btn mobile-drawer__btn--primary" to="/register">
-            免费注册领 ¥6
-          </RouterLink>
+          <template v-if="loggedIn">
+            <button type="button" class="mobile-drawer__btn mobile-drawer__btn--ghost" @click="logout">
+              退出登录
+            </button>
+          </template>
+          <template v-else>
+            <RouterLink class="mobile-drawer__btn mobile-drawer__btn--ghost" to="/login">登录</RouterLink>
+            <RouterLink class="mobile-drawer__btn mobile-drawer__btn--primary" to="/register">
+              免费注册领 ¥6
+            </RouterLink>
+          </template>
         </div>
       </div>
     </header>
@@ -149,7 +184,7 @@ onUnmounted(() => {
       <RouterView />
     </main>
 
-    <footer class="footer">
+    <footer v-if="!appShell" class="footer">
       <div class="footer__inner">
         <div class="footer__brand-col">
           <RouterLink class="footer__brand-row" to="/">
@@ -192,6 +227,40 @@ onUnmounted(() => {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+}
+
+/* 问答等 app 壳：整页锁在视口内，避免长消息把底部输入栏撑出屏幕 */
+.site--app {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+.site--app main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.site--app :deep(.wb-chat) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  max-height: 100%;
+}
+
+.nav__user {
+  font-size: 0.84rem;
+  font-weight: 650;
+  color: var(--zs-text-secondary);
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 main {
@@ -366,6 +435,11 @@ main {
 }
 
 .nav__login {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;

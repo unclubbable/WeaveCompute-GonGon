@@ -15,16 +15,16 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * 广场目录 Redis 缓存：公开列表读多写少。
- * 管理端改目录后调用 {@link #evict()}；Redis 故障时透明回源，不拖垮接口。
+ * 广场目录 Redis 缓存（公开列表读多写少）。
+ * 管理端改目录后调用 {@link #evict()}；Redis 不可用或读写失败时直接查库。
  */
 @Service
 public class PlazaCatalogCache {
 
     private static final Logger log = LoggerFactory.getLogger(PlazaCatalogCache.class);
     /**
-     * v2：广场公开字段加入 logoUrl / providerLogo（完整 data URL）后升级 key，避免命中缺 logo 的旧 v1 缓存。
-     * 旧 v1 不再读取；Redis 不可用时仍按原逻辑回源数据库。
+     * v2：公开字段含 logoUrl / providerLogo 后换 key，避免命中缺 logo 的旧 v1 缓存。
+     * 旧 v1 不再读取；Redis 不可用时直接查库。
      */
     public static final String KEY_SHELF = "zhishuan:model:plaza:shelf:v2";
 
@@ -54,7 +54,7 @@ public class PlazaCatalogCache {
                 return objectMapper.readValue(json, new TypeReference<List<Map<String, Object>>>() {});
             }
         } catch (Exception ex) {
-            log.warn("广场目录读缓存失败，回源库: {}", ex.getMessage());
+            log.warn("广场目录读缓存失败，改查库: {}", ex.getMessage());
         }
 
         List<Map<String, Object>> fresh = loader.get();

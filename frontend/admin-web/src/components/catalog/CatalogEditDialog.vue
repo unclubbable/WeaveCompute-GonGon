@@ -11,6 +11,7 @@ import {
   splitCsv,
 } from '../../utils/format.js'
 import LogoUpload from '../LogoUpload.vue'
+import CatalogChatConfig from './CatalogChatConfig.vue'
 
 const open = defineModel({ type: Boolean, default: false })
 const props = defineProps({
@@ -245,7 +246,7 @@ watch(open, async (value) => {
     :title="mode === 'create' ? '新建模型' : '编辑模型'"
     width="780px"
     top="5vh"
-    class="dialog-wide"
+    class="dialog-wide catalog-edit-dialog"
     :close-on-click-modal="false"
     @closed="loadingDetail = false"
   >
@@ -350,11 +351,16 @@ watch(open, async (value) => {
               <el-checkbox v-model="form.hotPick" :true-value="1" :false-value="0">热门</el-checkbox>
               <el-checkbox v-model="form.visibleC" :true-value="1" :false-value="0">C 端可见</el-checkbox>
               <el-checkbox v-model="form.visibleB" :true-value="1" :false-value="0">B 端可调用</el-checkbox>
-              <el-checkbox v-model="form.chatEnabled" :true-value="1" :false-value="0">可问答</el-checkbox>
               <el-checkbox v-if="mode === 'create'" v-model="form.status" :true-value="1" :false-value="0">创建后上架</el-checkbox>
             </div>
             <div v-if="mode === 'edit'" class="form-hint">当前状态：{{ form.status === 1 ? '上架' : '下架' }}；上下架请使用列表中的操作。</div>
           </el-form-item>
+          <CatalogChatConfig
+            v-model:chat-enabled="form.chatEnabled"
+            class="span-2 qa-config-field"
+            :status="form.status"
+            :visible-c="form.visibleC"
+          />
         </div>
       </el-form>
     </div>
@@ -364,3 +370,24 @@ watch(open, async (value) => {
     </template>
   </el-dialog>
 </template>
+
+<style scoped>
+.qa-config-field {
+  margin-bottom: 4px;
+}
+@media (max-width: 760px) {
+  :global(.el-dialog.catalog-edit-dialog) {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px);
+  }
+  :global(.el-dialog.catalog-edit-dialog .el-dialog__header) {
+    padding: 14px 16px 8px;
+  }
+  :global(.el-dialog.catalog-edit-dialog .el-dialog__body) {
+    padding: 6px 16px 12px;
+  }
+  :global(.el-dialog.catalog-edit-dialog .el-dialog__footer) {
+    padding: 10px 16px 13px;
+  }
+}
+</style>

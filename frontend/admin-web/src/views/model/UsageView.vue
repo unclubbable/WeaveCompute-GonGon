@@ -86,6 +86,21 @@ function selModelName() {
   return selectedRow.value?.modelCode || '未匹配目录'
 }
 
+/** apiKeyId 为空视为网页端问答；有 Key 为 API 调用。 */
+function isWebCall(row) {
+  return row == null || row.apiKeyId == null
+}
+
+function sourceLabel(row) {
+  return isWebCall(row) ? '网页端' : 'API'
+}
+
+function userLabel(row) {
+  if (!row) return '—'
+  if (row.nickname) return row.nickname
+  return row.userId != null ? `用户${row.userId}` : '—'
+}
+
 function openRow(row) {
   selectedId.value = row.id
 }
@@ -244,7 +259,7 @@ onMounted(async () => {
               @keydown="onRowKeydown(row, $event)"
             >
               <td class="mono time-cell">{{ fmtTime(row.createdAt) }}</td>
-              <td><span class="num">#{{ row.userId }}</span></td>
+              <td>{{ userLabel(row) }}</td>
               <td>
                 <div class="modelcell">
                   <ModelCover v-if="modelIsMatched(row)" :src="modelLogoForRow(row)" :name="modelName(row)" :mark="catalogById[row.modelCatalogId]?.markLetter" :code="catalogById[row.modelCatalogId]?.modelCode || row.modelCode" :category="catalogById[row.modelCatalogId]?.category" :series="catalogById[row.modelCatalogId]?.series || ''" :size="32" />
@@ -264,7 +279,7 @@ onMounted(async () => {
               <td class="right num money main-money">{{ fmtCents(row.userAmount) }}</td>
               <td class="right num money">{{ fmtCents(row.upstreamAmount) }}</td>
               <td class="right num money fee-money">{{ fmtCents(row.feeAmount) }}</td>
-              <td class="source-cell">{{ row.source || '—' }}</td>
+              <td class="source-cell">{{ sourceLabel(row) }}</td>
               <td class="right"><span class="rel-cue">查看关联 <AppIcon name="chevronRight" :size="12" /></span></td>
             </tr>
             <tr v-if="!rows.length && !loading">
@@ -302,12 +317,12 @@ onMounted(async () => {
 
         <div class="ed__body">
           <section class="ed__section">
-            <h3>三栏金额 <span class="count">{{ fmtTime(selectedRow.createdAt) }} · {{ selectedRow.source || '—' }}</span></h3>
+            <h3>三栏金额 <span class="count">{{ fmtTime(selectedRow.createdAt) }} · {{ sourceLabel(selectedRow) }}</span></h3>
             <div class="ed-price-row"><span>用户扣费</span><b>{{ fmtCents(selectedRow.userAmount) }}</b></div>
             <div class="ed-price-row"><span>上游成本</span><b>{{ fmtCents(selectedRow.upstreamAmount) }}</b></div>
             <div class="ed-price-row"><span>中介费（用户扣费 − 上游成本）</span><b class="is-plus">{{ fmtCents(selectedRow.feeAmount) }}</b></div>
             <div class="ed-price-row"><span>Token 入 / 出</span><span>{{ fmtTokens(selectedRow.promptTokens) }} / {{ fmtTokens(selectedRow.completionTokens) }}</span></div>
-            <div class="ed-price-row"><span>来源</span><span>{{ selectedRow.source || '—' }}</span></div>
+            <div class="ed-price-row"><span>来源</span><span>{{ sourceLabel(selectedRow) }}</span></div>
           </section>
 
           <section class="ed__section">
@@ -371,7 +386,7 @@ onMounted(async () => {
                 <span class="rel-tile__ico"><AppIcon name="user" :size="17" /></span>
                 <span class="rel-tile__body">
                   <span class="rel-tile__k">用户</span>
-                  <span class="rel-tile__v">用户 #{{ selectedRow.userId }}</span>
+                  <span class="rel-tile__v">{{ userLabel(selectedRow) }}</span>
                   <span class="rel-tile__s">只读</span>
                 </span>
               </div>
@@ -381,15 +396,23 @@ onMounted(async () => {
                 <span class="rel-tile__body">
                   <span class="rel-tile__k">用户 API Key</span>
                   <span class="rel-tile__v">{{ selKey.title || '未命名 Key' }}</span>
-                  <span class="rel-tile__s"><span class="mono">{{ selKey.keyPrefix }}…</span> · 用户 #{{ selKey.userId }} · {{ selKey.status === 1 ? '启用' : '停用' }}</span>
+                  <span class="rel-tile__s"><span class="mono">{{ selKey.keyPrefix }}…</span> · {{ selKey.status === 1 ? '启用' : '停用' }}</span>
+                </span>
+              </div>
+              <div v-else-if="isWebCall(selectedRow)" class="rel-tile is-static">
+                <span class="rel-tile__ico"><AppIcon name="key" :size="17" /></span>
+                <span class="rel-tile__body">
+                  <span class="rel-tile__k">调用入口</span>
+                  <span class="rel-tile__v">网页端</span>
+                  <span class="rel-tile__s">问答页发起，无关联 API Key</span>
                 </span>
               </div>
               <div v-else class="rel-tile is-static">
                 <span class="rel-tile__ico"><AppIcon name="key" :size="17" /></span>
                 <span class="rel-tile__body">
                   <span class="rel-tile__k">用户 API Key</span>
-                  <span class="rel-tile__v">{{ selectedRow.apiKeyId != null ? `Key #${selectedRow.apiKeyId}` : '未记录' }}</span>
-                  <span class="rel-tile__s">{{ selectedRow.apiKeyId != null ? 'Key 信息未加载或无权限' : '该笔调用没有关联 API Key' }}</span>
+                  <span class="rel-tile__v">Key 信息未加载</span>
+                  <span class="rel-tile__s">有关联 Key，但当前未取到详情</span>
                 </span>
               </div>
             </div>

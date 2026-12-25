@@ -58,13 +58,13 @@ watch(open, (value) => {
   if (value) resetForm()
 })
 
-async function onUpload({ file }) {
+async function onUpload(rawFile) {
   uploading.value = true
   try {
-    const data = await uploadContractFile(file)
+    const data = await uploadContractFile(rawFile)
     form.fileId = data?.id ?? null
-    form.fileName = data?.fileName || file.name || ''
-    ElMessage.success(`已上传：${data?.fileName || file.name || '附件'}`)
+    form.fileName = data?.fileName || rawFile.name || ''
+    ElMessage.success(`已上传：${data?.fileName || rawFile.name || '附件'}`)
   } catch (e) {
     ElMessage.error(e?.message || '上传失败')
   } finally {
@@ -147,7 +147,7 @@ async function saveContract() {
           </el-form-item>
           <el-form-item label="合同附件" class="span-2">
             <div class="file-line">
-              <span>{{ form.fileId ? `已上传${form.fileName ? `：${form.fileName}` : `（#${form.fileId}）`}` : '未上传' }}</span>
+              <span>{{ form.fileId ? (form.fileName ? `已上传：${form.fileName}` : '已上传') : '未上传' }}</span>
               <el-upload :show-file-list="false" :before-upload="onUpload" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx">
                 <el-button size="small" :loading="uploading">上传附件</el-button>
               </el-upload>

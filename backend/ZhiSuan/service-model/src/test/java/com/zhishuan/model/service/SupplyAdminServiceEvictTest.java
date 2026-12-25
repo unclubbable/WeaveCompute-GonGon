@@ -2,7 +2,6 @@ package com.zhishuan.model.service;
 
 import com.zhishuan.common.exception.BusinessException;
 import com.zhishuan.common.result.ResultCode;
-import com.zhishuan.model.config.StorageProperties;
 import com.zhishuan.model.repo.CatalogRepository;
 import com.zhishuan.model.repo.ChannelKeyRepository;
 import com.zhishuan.model.repo.ChannelRepository;
@@ -51,7 +50,7 @@ class SupplyAdminServiceEvictTest {
                 mock(ChannelKeyRepository.class),
                 mock(CatalogRepository.class),
                 mock(ModelRouteRepository.class),
-                mock(StorageProperties.class),
+                mock(OssObjectStore.class),
                 plazaCatalogCache
         );
     }

@@ -2,7 +2,6 @@ package com.zhishuan.model.service;
 
 import com.zhishuan.common.exception.BusinessException;
 import com.zhishuan.common.result.ResultCode;
-import com.zhishuan.model.config.StorageProperties;
 import com.zhishuan.model.repo.CatalogRepository;
 import com.zhishuan.model.repo.ChannelKeyRepository;
 import com.zhishuan.model.repo.ChannelRepository;
@@ -11,21 +10,16 @@ import com.zhishuan.model.repo.FileRepository;
 import com.zhishuan.model.repo.ModelRouteRepository;
 import com.zhishuan.model.repo.ProviderRepository;
 import com.zhishuan.model.support.LogoUrlValidator;
-import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +35,7 @@ public class SupplyAdminService {
     private final ChannelKeyRepository channelKeyRepository;
     private final CatalogRepository catalogRepository;
     private final ModelRouteRepository modelRouteRepository;
-    private final StorageProperties storageProperties;
+    private final OssObjectStore ossObjectStore;
     private final PlazaCatalogCache plazaCatalogCache;
 
     public SupplyAdminService(ProviderRepository providerRepository,
@@ -51,7 +45,7 @@ public class SupplyAdminService {
                               ChannelKeyRepository channelKeyRepository,
                               CatalogRepository catalogRepository,
                               ModelRouteRepository modelRouteRepository,
-                              StorageProperties storageProperties,
+                              OssObjectStore ossObjectStore,
                               PlazaCatalogCache plazaCatalogCache) {
         this.providerRepository = providerRepository;
         this.contractRepository = contractRepository;
@@ -60,7 +54,7 @@ public class SupplyAdminService {
         this.channelKeyRepository = channelKeyRepository;
         this.catalogRepository = catalogRepository;
         this.modelRouteRepository = modelRouteRepository;
-        this.storageProperties = storageProperties;
+        this.ossObjectStore = ossObjectStore;
         this.plazaCatalogCache = plazaCatalogCache;
     }
 
@@ -180,28 +174,37 @@ public class SupplyAdminService {
         if (!StringUtils.hasText(original)) {
             original = "contract.bin";
         }
+        original = original.replaceAll("[\\\\/]+", "_");
+        byte[] bytes;
         try {
-            Path dir = Paths.get(storageProperties.getLocalDir()).toAbsolutePath().normalize();
-            Files.createDirectories(dir);
-            String stored = UUID.randomUUID().toString().replace("-", "") + "_" + original.replaceAll("[\\\\/]+", "_");
-            Path target = dir.resolve(stored);
-            byte[] bytes = file.getBytes();
-            Files.write(target, bytes);
-            String sha = sha256Hex(bytes);
+            bytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "文件读取失败");
+        }
+        if (bytes.length == 0) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "文件内容为空");
+        }
+        String contentType = StringUtils.hasText(file.getContentType())
+                ? file.getContentType()
+                : "application/octet-stream";
+        String objectKey = ossObjectStore.joinKey(
+                "contract",
+                UUID.randomUUID().toString().replace("-", "") + "_" + original
+        );
+        try {
+            ossObjectStore.put(objectKey, bytes, contentType);
             long id = fileRepository.insert(
                     "CONTRACT",
                     null,
                     original,
-                    file.getContentType(),
+                    contentType,
                     bytes.length,
-                    "LOCAL",
-                    null,
-                    target.toString(),
-                    sha
+                    objectKey
             );
             return fileRepository.findById(id);
-        } catch (IOException ex) {
-            throw new BusinessException(ResultCode.BUSINESS_ERROR, "文件保存失败");
+        } catch (RuntimeException ex) {
+            ossObjectStore.deleteQuietly(objectKey);
+            throw ex;
         }
     }
 
@@ -213,19 +216,14 @@ public class SupplyAdminService {
         return row;
     }
 
-    /** 本机合同附件下载（LOCAL storage）。 */
-    public Resource loadLocalFile(long id) {
+    /** 合同附件下载（从 OSS 取回）。 */
+    public Resource loadFileContent(long id) {
         Map<String, Object> row = getFile(id);
-        String storage = String.valueOf(row.get("storage"));
-        String localPath = row.get("localPath") == null ? null : String.valueOf(row.get("localPath"));
-        if (!"LOCAL".equalsIgnoreCase(storage) || !StringUtils.hasText(localPath)) {
+        String ossPath = row.get("ossPath") == null ? null : String.valueOf(row.get("ossPath"));
+        if (!StringUtils.hasText(ossPath)) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "该文件不支持预览下载");
         }
-        Path path = Paths.get(localPath);
-        if (!Files.exists(path)) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "文件实体不存在");
-        }
-        return new FileSystemResource(path);
+        return new ByteArrayResource(ossObjectStore.get(ossPath));
     }
 
     // ---------- channel ----------
@@ -389,14 +387,5 @@ public class SupplyAdminService {
             return "****";
         }
         return key.substring(0, 4) + "****" + key.substring(key.length() - 4);
-    }
-
-    private static String sha256Hex(byte[] bytes) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(md.digest(bytes));
-        } catch (Exception ex) {
-            return null;
-        }
     }
 }

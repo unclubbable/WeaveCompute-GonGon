@@ -36,6 +36,10 @@ spring:
           uri: http://127.0.0.1:8082
           predicates:
             - Path=/api/model/v1/**
+        - id: service-model-chat
+          uri: http://127.0.0.1:8082
+          predicates:
+            - Path=/api/model/chat/**
         - id: service-bill
           uri: http://127.0.0.1:8083
           predicates:

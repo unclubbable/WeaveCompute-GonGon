@@ -19,7 +19,7 @@
 | GET/POST | `/api/model/admin/contracts` | 合同列表（`?providerId=`）/ 新建 |
 | GET/PUT | `/api/model/admin/contracts/{id}` | 详情 / 更新 |
 | PUT | `/api/model/admin/contracts/{id}/status` | 生效/失效 |
-| POST | `/api/model/admin/files/contract` | multipart 上传合同文件（本地存储） |
+| POST | `/api/model/admin/files/contract` | multipart 上传合同文件（OSS） |
 | GET | `/api/model/admin/files/{id}` | 文件元数据 |
 | GET/POST | `/api/model/admin/channels` | 渠道列表 / 新建 |
 | GET/PUT | `/api/model/admin/channels/{id}` | 详情 / 更新 |
@@ -56,7 +56,17 @@
 |------|------|------|
 | POST | `/api/model/v1/chat/completions` | Bearer zs-；成功返回上游形态 JSON；扣费走 bill |
 
-联调：渠道 `protocol=mock`（或 `baseUrl=mock://local`）可假桩；`application-local.yml` 配 `zhishuan.bill.*` 与 bill 内部口令一致。本期不支持 `stream`。
+联调：渠道 `protocol=mock`（或 `baseUrl=mock://local`）可假桩；`application-local.yml` 配 `zhishuan.bill.*` 与 bill 内部口令一致。B 端 `stream=true` 暂不支持。
+
+## C 端问答（用户 JWT + WebSocket）
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET/POST | `/api/model/chat/sessions` | 会话列表 / 新建（模型须 `chat_enabled`） |
+| GET | `/api/model/chat/sessions/{id}/messages` | 消息历史 |
+| WS | `/api/model/chat/ws?token=` | 流式问答（JSON：`chat` → `delta*` → `done`） |
+
+网关：`/api/model/chat/**` → `8082`。细则见 `doc/user/后端/service-model-接口.md`。
 
 ## 管理端 Key 监管
 

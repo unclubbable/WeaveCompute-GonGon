@@ -27,7 +27,13 @@ public class WebMvcConfig implements WebMvcConfigurer {
         registry.addInterceptor(adminAuthInterceptor)
                 .addPathPatterns("/api/model/admin/**");
         registry.addInterceptor(userAuthInterceptor)
-                .addPathPatterns("/api/model/key/**");
+                .addPathPatterns(
+                        "/api/model/key/**",
+                        "/api/model/chat/sessions",
+                        "/api/model/chat/sessions/**",
+                        "/api/model/chat/files",
+                        "/api/model/chat/files/**"
+                );
         registry.addInterceptor(apiKeyAuthInterceptor)
                 .addPathPatterns("/api/model/v1/**");
     }

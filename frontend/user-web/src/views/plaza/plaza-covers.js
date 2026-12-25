@@ -6,11 +6,9 @@ import embed from '../../assets/model-covers/embed.webp'
 import video from '../../assets/model-covers/video.webp'
 
 /**
- * B2 series atmosphere art. These images are decorative card/detail backgrounds only —
- * they never replace the model's own logoUrl and unknown series get a neutral fallback.
+ * 系列封面图：只做卡片/详情背景，不替代模型 logoUrl；未知 series 返回空串由调用方用中性底。
  */
-// The catalog stores the video series as "Kling" (the Video family), so it
-// shares the Video atmosphere art. Unknown/empty series use the neutral fallback.
+// 目录里视频系列存为 "Kling"，与 video 共用同一张封面。
 const COVER_BY_SERIES = { glm, kimi, flux, mock, embed, video, kling: video }
 
 export function coverForSeries(series) {

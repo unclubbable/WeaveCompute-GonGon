@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "zhishuan.plaza-cache")
 public class PlazaCacheProperties {
 
-    /** 是否启用 Redis 缓存广场目录；Redis 不可用时自动回源库 */
+    /** 是否启用 Redis 缓存广场目录；Redis 不可用时直接查库 */
     private boolean enabled = true;
     /** 全量上架目录缓存 TTL（秒） */
     private long ttlSeconds = 300;

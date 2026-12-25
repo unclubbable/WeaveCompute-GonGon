@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,8 +29,6 @@ public class FileRepository {
         m.put("sizeBytes", rs.getLong("size_bytes"));
         m.put("storage", rs.getString("storage"));
         m.put("ossPath", rs.getString("oss_path"));
-        m.put("localPath", rs.getString("local_path"));
-        m.put("sha256", rs.getString("sha256"));
         m.put("createdAt", rs.getTimestamp("created_at").toLocalDateTime());
         return m;
     };
@@ -44,12 +43,12 @@ public class FileRepository {
     }
 
     public long insert(String bizType, Long bizId, String fileName, String contentType,
-                       long sizeBytes, String storage, String ossPath, String localPath, String sha256) {
+                       long sizeBytes, String ossPath) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO zs_file (biz_type, biz_id, file_name, content_type, size_bytes, storage, oss_path, local_path, sha256) "
-                            + "VALUES (?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO zs_file (biz_type, biz_id, file_name, content_type, size_bytes, storage, oss_path) "
+                            + "VALUES (?,?,?,?,?,'OSS',?)",
                     Statement.RETURN_GENERATED_KEYS
             );
             ps.setString(1, bizType);
@@ -61,10 +60,7 @@ public class FileRepository {
             ps.setString(3, fileName);
             ps.setString(4, contentType);
             ps.setLong(5, sizeBytes);
-            ps.setString(6, storage);
-            ps.setString(7, ossPath);
-            ps.setString(8, localPath);
-            ps.setString(9, sha256);
+            ps.setString(6, ossPath);
             return ps;
         }, keyHolder);
         Number key = keyHolder.getKey();
@@ -73,5 +69,38 @@ public class FileRepository {
 
     public int updateBizId(long id, long bizId) {
         return jdbc.update("UPDATE zs_file SET biz_id=? WHERE id=?", bizId, id);
+    }
+
+    /**
+     * List files belonging to a set of business ids (e.g. chat message ids).
+     * Ordered by id so attachments keep their upload order.
+     */
+    public List<Map<String, Object>> listByBiz(String bizType, List<Long> bizIds) {
+        if (bizIds == null || bizIds.isEmpty()) return new ArrayList<>();
+        String marks = String.join(",", java.util.Collections.nCopies(bizIds.size(), "?"));
+        List<Object> args = new ArrayList<>();
+        args.add(bizType);
+        args.addAll(bizIds);
+        return jdbc.query(
+                "SELECT * FROM zs_file WHERE biz_type=? AND biz_id IN (" + marks + ") ORDER BY id ASC",
+                MAPPER, args.toArray()
+        );
+    }
+
+    /**
+     * Atomically move a chat upload from its owner (CHAT_UPLOAD/userId) to a
+     * persisted chat message (CHAT_MESSAGE/messageId). Returns 1 only for the
+     * caller that won the claim.
+     */
+    public int claimForChatMessage(long id, long userId, long messageId) {
+        return jdbc.update(
+                "UPDATE zs_file SET biz_type='CHAT_MESSAGE', biz_id=? "
+                        + "WHERE id=? AND biz_type='CHAT_UPLOAD' AND biz_id=?",
+                messageId, id, userId
+        );
+    }
+
+    public int deleteById(long id) {
+        return jdbc.update("DELETE FROM zs_file WHERE id=?", id);
     }
 }

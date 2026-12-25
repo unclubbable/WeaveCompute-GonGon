@@ -34,8 +34,13 @@ zhishuan:
   bill:
     base-url: http://127.0.0.1:8083
     internal-token: CHANGE_ME
-  storage:
-    local-dir: ./data/model-files
+  oss:
+    endpoint: https://oss-cn-beijing.aliyuncs.com
+    region: cn-beijing
+    bucket-name: java-cjw11
+    key-prefix: zhishuan
+    access-key-id: CHANGE_ME
+    access-key-secret: CHANGE_ME
   plaza-cache:
     enabled: true
     ttl-seconds: 300

@@ -111,7 +111,7 @@ public class AdminSupplyController {
     public org.springframework.http.ResponseEntity<org.springframework.core.io.Resource> downloadFile(
             @PathVariable long id) {
         Map<String, Object> meta = supplyAdminService.getFile(id);
-        org.springframework.core.io.Resource body = supplyAdminService.loadLocalFile(id);
+        org.springframework.core.io.Resource body = supplyAdminService.loadFileContent(id);
         String fileName = String.valueOf(meta.get("fileName"));
         String contentType = meta.get("contentType") == null
                 ? "application/octet-stream"
