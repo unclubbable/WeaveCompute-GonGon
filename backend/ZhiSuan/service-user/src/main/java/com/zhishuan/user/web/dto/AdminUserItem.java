@@ -6,10 +6,14 @@ public class AdminUserItem {
 
     private Long userId;
     private String phone;
+    /** 脱敏手机号，如 150****0419 */
+    private String phoneMasked;
     private String nickname;
     private Integer status;
     private Long availableCents;
     private List<String> roles;
+    /** yyyy-MM-dd HH:mm:ss，可能为空 */
+    private String createdAt;
 
     public Long getUserId() {
         return userId;
@@ -25,6 +29,14 @@ public class AdminUserItem {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public String getPhoneMasked() {
+        return phoneMasked;
+    }
+
+    public void setPhoneMasked(String phoneMasked) {
+        this.phoneMasked = phoneMasked;
     }
 
     public String getNickname() {
@@ -57,5 +69,13 @@ public class AdminUserItem {
 
     public void setRoles(List<String> roles) {
         this.roles = roles;
+    }
+
+    public String getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(String createdAt) {
+        this.createdAt = createdAt;
     }
 }

@@ -342,7 +342,7 @@ watch(() => route.query.focus, (value) => {
               class="clickable"
               :class="{ 'is-related': relatedIds.has(row.id), 'is-selected': drawerId === row.id }"
               tabindex="0"
-              :aria-label="`查看 ${row.displayName} 的关系摘要`"
+          :aria-label="`查看 ${row.displayName} 的详情`"
               @click="onRowClick(row, $event)"
               @keydown="onRowKeydown(row, $event)"
               @mouseenter="hoverId = row.id"

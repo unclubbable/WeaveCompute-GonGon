@@ -2,6 +2,7 @@ package com.zhishuan.bill.web;
 
 import com.zhishuan.common.security.UserPrincipal;
 import com.zhishuan.bill.service.AlertService;
+import com.zhishuan.bill.service.BillQueryService;
 import com.zhishuan.bill.web.dto.AlertThresholdRequest;
 import com.zhishuan.common.result.Result;
 import org.springframework.validation.annotation.Validated;
@@ -22,9 +23,11 @@ import java.util.Map;
 public class AlertController {
 
     private final AlertService alertService;
+    private final BillQueryService billQueryService;
 
-    public AlertController(AlertService alertService) {
+    public AlertController(AlertService alertService, BillQueryService billQueryService) {
         this.alertService = alertService;
+        this.billQueryService = billQueryService;
     }
 
     /** 站内：我的余额预警记录 */
@@ -32,6 +35,19 @@ public class AlertController {
     public Result<List<Map<String, Object>>> mine(@RequestAttribute(UserPrincipal.REQUEST_ATTR) UserPrincipal principal,
                                                  @RequestParam(required = false) Integer limit) {
         return Result.ok(alertService.listMine(principal.getUserId(), limit));
+    }
+
+    /** 我的余额预警查询（固定当前用户；counts 不含 status 过滤）。 */
+    @GetMapping("/mine/query")
+    public Result<Map<String, Object>> mineQuery(@RequestAttribute(UserPrincipal.REQUEST_ATTR) UserPrincipal principal,
+                                                 @RequestParam(required = false) Integer status,
+                                                 @RequestParam(required = false) String from,
+                                                 @RequestParam(required = false) String to,
+                                                 @RequestParam(required = false) Integer page,
+                                                 @RequestParam(required = false) Integer pageSize) {
+        return Result.ok(billQueryService.mineAlertsQuery(
+                principal.getUserId(), status, from, to, page, pageSize
+        ));
     }
 
     /** 查我的预警阈值（自设 / 平台默认 / 当前生效） */

@@ -16,6 +16,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +25,12 @@ import java.util.Set;
 public class BillingService {
 
     private static final BigDecimal MILLION = BigDecimal.valueOf(1_000_000L);
+
+    /** 旧用户端 usage/mine 仅保留这些安全字段（不含 upstreamAmount/feeAmount/channelId/contractId）。 */
+    private static final String[] USAGE_MINE_SAFE_FIELDS = {
+            "id", "userId", "apiKeyId", "modelCatalogId", "modelCode", "promptTokens", "completionTokens",
+            "userAmount", "source", "requestId", "status", "createdAt"
+    };
 
     private final WalletRepository walletRepository;
     private final UsageRepository usageRepository;
@@ -59,16 +66,30 @@ public class BillingService {
     }
 
     public List<Map<String, Object>> usageMine(long userId, Integer limit) {
-        return usageRepository.listByUser(userId, limit == null ? 50 : limit);
+        List<Map<String, Object>> rows = usageRepository.listByUser(userId, limit == null ? 50 : limit);
+        List<Map<String, Object>> out = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> safe = new LinkedHashMap<>();
+            for (String field : USAGE_MINE_SAFE_FIELDS) {
+                if (row.containsKey(field)) {
+                    safe.put(field, row.get(field));
+                }
+            }
+            out.add(safe);
+        }
+        return out;
     }
 
     public List<Map<String, Object>> ledgerAdmin(Long userId, Integer limit) {
-        return walletRepository.listLedgerAdmin(userId, limit == null ? 50 : limit);
+        return enrichNicknames(walletRepository.listLedgerAdmin(userId, limit == null ? 50 : limit));
     }
 
     public List<Map<String, Object>> usageAdmin(Long userId, Integer limit) {
-        List<Map<String, Object>> rows = usageRepository.listAdmin(userId, limit == null ? 50 : limit);
-        if (rows.isEmpty()) {
+        return enrichNicknames(usageRepository.listAdmin(userId, limit == null ? 50 : limit));
+    }
+
+    private List<Map<String, Object>> enrichNicknames(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) {
             return rows;
         }
         Set<Long> ids = new HashSet<>();

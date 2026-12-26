@@ -118,12 +118,17 @@ public class ChatStreamService {
                     userId, null, modelCode, messages, temperature, maxTokens, "CHAT", true
             );
 
+            // 本轮调用已落扣费流水（requestId 由 ChatForwardService 生成），把同一 requestId
+            // 关联到本轮用户消息与助手消息，供管理员按 request_id 回看对话。
+            String requestId = result.getRequestId();
+            chatMessageRepository.updateRequestId(userMessageId, requestId);
+
             String assistant = result.getAssistantContent();
             pushDeltas(ws, mapper, assistant);
 
             long assistantMessageId = chatMessageRepository.insert(
                     sessionId, catalogId, modelCode, "assistant", assistant,
-                    result.getPromptTokens(), result.getCompletionTokens()
+                    result.getPromptTokens(), result.getCompletionTokens(), requestId
             );
             chatSessionRepository.updateModel(sessionId, catalogId, modelCode);
 
@@ -135,7 +140,7 @@ public class ChatStreamService {
             done.put("assistantMessageId", assistantMessageId);
             done.put("modelCatalogId", catalogId);
             done.put("modelCode", modelCode);
-            done.put("requestId", result.getRequestId());
+            done.put("requestId", requestId);
             Map<String, Object> usage = new HashMap<>();
             usage.put("promptTokens", result.getPromptTokens());
             usage.put("completionTokens", result.getCompletionTokens());

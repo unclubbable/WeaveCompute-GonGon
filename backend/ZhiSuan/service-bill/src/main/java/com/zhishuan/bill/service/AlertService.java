@@ -3,15 +3,20 @@ package com.zhishuan.bill.service;
 import com.zhishuan.bill.config.AlertProperties;
 import com.zhishuan.bill.repo.AlertPrefRepository;
 import com.zhishuan.bill.repo.AlertRepository;
+import com.zhishuan.bill.repo.UserAuthRepository;
 import com.zhishuan.bill.repo.WalletRepository;
 import com.zhishuan.common.exception.BusinessException;
 import com.zhishuan.common.result.ResultCode;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 余额预警：解析生效阈值、评估写库、站内/管理查询与确认。
@@ -27,17 +32,20 @@ public class AlertService {
     private final AlertPrefRepository alertPrefRepository;
     private final WalletRepository walletRepository;
     private final AlertNotifyService alertNotifyService;
+    private final UserAuthRepository userAuthRepository;
 
     public AlertService(AlertProperties alertProperties,
                         AlertRepository alertRepository,
                         AlertPrefRepository alertPrefRepository,
                         WalletRepository walletRepository,
-                        AlertNotifyService alertNotifyService) {
+                        AlertNotifyService alertNotifyService,
+                        UserAuthRepository userAuthRepository) {
         this.alertProperties = alertProperties;
         this.alertRepository = alertRepository;
         this.alertPrefRepository = alertPrefRepository;
         this.walletRepository = walletRepository;
         this.alertNotifyService = alertNotifyService;
+        this.userAuthRepository = userAuthRepository;
     }
 
     /** 生效阈值：用户自设优先，否则平台默认。 */
@@ -110,7 +118,30 @@ public class AlertService {
     }
 
     public List<Map<String, Object>> listAdmin(Long userId, Integer status, Integer limit) {
-        return alertRepository.listAdmin(userId, status, limit == null ? 50 : limit);
+        List<Map<String, Object>> rows = alertRepository.listAdmin(userId, status, limit == null ? 50 : limit);
+        if (rows.isEmpty()) {
+            return rows;
+        }
+        Set<Long> ids = new HashSet<>();
+        for (Map<String, Object> row : rows) {
+            Object raw = row.get("userId");
+            if (raw instanceof Number) {
+                ids.add(((Number) raw).longValue());
+            }
+        }
+        Map<Long, String> names = userAuthRepository.mapDisplayNames(ids);
+        List<Map<String, Object>> out = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> copy = new HashMap<>(row);
+            Object raw = row.get("userId");
+            if (raw instanceof Number) {
+                long uid = ((Number) raw).longValue();
+                String name = names.get(uid);
+                copy.put("nickname", StringUtils.hasText(name) ? name : ("用户" + uid));
+            }
+            out.add(copy);
+        }
+        return out;
     }
 
     public List<Map<String, Object>> listMine(long userId, Integer limit) {

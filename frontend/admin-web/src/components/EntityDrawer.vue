@@ -3,7 +3,7 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
-  label: { type: String, default: '关系摘要' },
+  label: { type: String, default: '详情' },
 })
 const emit = defineEmits(['close'])
 const aside = ref(null)

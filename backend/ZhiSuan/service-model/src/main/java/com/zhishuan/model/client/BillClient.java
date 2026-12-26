@@ -14,8 +14,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Component
 public class BillClient {
@@ -65,6 +71,104 @@ public class BillClient {
         body.put("source", source);
         body.put("requestId", requestId);
         return post("/api/bill/internal/usage/charge", body);
+    }
+
+    /**
+     * 调 bill 内部接口取 Key 用量汇总。接口一次最多 1000 个 id，超过时自动分批。
+     * 只保留用户可见字段（calls/promptTokens/completionTokens/totalTokens/userAmount/lastUsedAt），
+     * bill 响应里未知的字段（成本/费用等）一律丢弃；从未使用的 key 不在返回 map 中。
+     */
+    public Map<Long, Map<String, Object>> keyUsageSummaries(Collection<Long> apiKeyIds) {
+        if (apiKeyIds == null || apiKeyIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> ids = apiKeyIds.stream()
+                .filter(id -> id != null && id > 0)
+                .distinct()
+                .collect(Collectors.toList());
+        if (ids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, Map<String, Object>> out = new LinkedHashMap<>();
+        final int batchSize = 1000;
+        for (int from = 0; from < ids.size(); from += batchSize) {
+            List<Long> chunk = new ArrayList<>(ids.subList(from, Math.min(from + batchSize, ids.size())));
+            Map<String, Object> body = new HashMap<>();
+            body.put("apiKeyIds", chunk);
+            Map<String, Object> data = post("/api/bill/internal/usage/key-summary", body);
+            if (data == null) {
+                continue;
+            }
+            Object raw = data.get("summaries");
+            if (!(raw instanceof List)) {
+                continue;
+            }
+            for (Object item : (List<?>) raw) {
+                if (!(item instanceof Map)) {
+                    continue;
+                }
+                Map<?, ?> summary = (Map<?, ?>) item;
+                Long id = asLongOrNull(summary.get("apiKeyId"));
+                if (id == null || id <= 0) {
+                    continue;
+                }
+                out.put(id, normalizeKeyUsage(summary));
+            }
+        }
+        return out;
+    }
+
+    /** 从未使用的 Key 用零值兜底（不含任何上游成本/费用字段）。 */
+    public static Map<String, Object> zeroKeyUsage() {
+        Map<String, Object> usage = new LinkedHashMap<>();
+        usage.put("calls", 0L);
+        usage.put("promptTokens", 0L);
+        usage.put("completionTokens", 0L);
+        usage.put("totalTokens", 0L);
+        usage.put("userAmount", 0L);
+        usage.put("lastUsedAt", null);
+        return usage;
+    }
+
+    private static Map<String, Object> normalizeKeyUsage(Map<?, ?> summary) {
+        long calls = asLong(summary.get("calls"));
+        long promptTokens = asLong(summary.get("promptTokens"));
+        long completionTokens = asLong(summary.get("completionTokens"));
+        Long rawTotal = asLongOrNull(summary.get("totalTokens"));
+        long totalTokens = rawTotal == null ? promptTokens + completionTokens : rawTotal;
+        long userAmount = asLong(summary.get("userAmount"));
+        Object rawLastUsedAt = summary.get("lastUsedAt");
+        String lastUsedAt = rawLastUsedAt == null ? null : String.valueOf(rawLastUsedAt);
+        if (lastUsedAt != null && lastUsedAt.isEmpty()) {
+            lastUsedAt = null;
+        }
+        Map<String, Object> usage = new LinkedHashMap<>();
+        usage.put("calls", calls);
+        usage.put("promptTokens", promptTokens);
+        usage.put("completionTokens", completionTokens);
+        usage.put("totalTokens", totalTokens);
+        usage.put("userAmount", userAmount);
+        usage.put("lastUsedAt", lastUsedAt);
+        return usage;
+    }
+
+    private static long asLong(Object v) {
+        Long parsed = asLongOrNull(v);
+        return parsed == null ? 0L : parsed;
+    }
+
+    private static Long asLongOrNull(Object v) {
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Number) {
+            return ((Number) v).longValue();
+        }
+        try {
+            return Long.parseLong(String.valueOf(v).trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private Map<String, Object> post(String path, Object body) {

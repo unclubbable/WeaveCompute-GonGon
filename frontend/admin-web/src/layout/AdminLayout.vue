@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
 import { resetRouter } from '../router/index.js'
@@ -10,8 +10,35 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const collapsed = reactive({})
+const RAIL_STORAGE_KEY = 'zs_admin_sidebar_rail'
+const railCollapsed = ref(readRailPreference())
+
+function readRailPreference() {
+  try {
+    return window.localStorage.getItem(RAIL_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function toggleRail() {
+  railCollapsed.value = !railCollapsed.value
+  try {
+    window.localStorage.setItem(RAIL_STORAGE_KEY, railCollapsed.value ? '1' : '0')
+  } catch {
+    /* localStorage may be unavailable; the toggle still works for this page */
+  }
+}
 
 const phone = computed(() => auth.state.user?.phone || '')
+const ROLE_LABELS = { SUPER: '超级管理员', OPS: '运营管理员', FINANCE: '财务管理员' }
+const adminName = computed(() => auth.state.user?.nickname || phone.value || '管理员')
+const adminInitial = computed(() => String(adminName.value).trim().slice(0, 1) || '管')
+const adminRoleLabel = computed(() => {
+  const roles = auth.state.user?.roles || []
+  if (!roles.length) return '管理端账号'
+  return roles.map((code) => ROLE_LABELS[code] || code).join(' · ')
+})
 const title = computed(() => route.meta.title || '模型管理')
 const menus = computed(() => auth.state.menus || [])
 const rootTitle = computed(() => {
@@ -20,10 +47,22 @@ const rootTitle = computed(() => {
 })
 
 const ICON_BY_SEGMENT = {
+  model: 'cpu',
   contracts: 'file',
   channels: 'route',
   catalog: 'layers',
   usage: 'activity',
+  user: 'user',
+  users: 'user',
+  clients: 'user',
+  keys: 'key',
+  system: 'sliders',
+  admins: 'shield',
+  roles: 'shield',
+  bill: 'tag',
+  finance: 'trend',
+  ledger: 'activity',
+  alerts: 'info',
 }
 
 function menuIcon(index) {
@@ -33,7 +72,23 @@ function menuIcon(index) {
 
 function shortLabel(index, fallback = '') {
   const segment = String(index || '').split('/').filter(Boolean).pop() || ''
-  return { contracts: '合同', channels: '渠道', catalog: '目录', usage: '流水' }[segment] || String(fallback || '').slice(0, 2)
+  return {
+    contracts: '合同',
+    channels: '渠道',
+    catalog: '目录',
+    usage: '流水',
+    users: '用户',
+    clients: '用户',
+    keys: 'Key',
+    user: '用户',
+    system: '系统',
+    admins: '员工',
+    roles: '角色',
+    bill: '财务',
+    finance: '分析',
+    ledger: '流水',
+    alerts: '预警',
+  }[segment] || String(fallback || '').slice(0, 2)
 }
 
 function isActive(index) {
@@ -44,6 +99,10 @@ function toggle(index) {
   collapsed[index] = !collapsed[index]
 }
 
+function groupHasActive(group) {
+  return (group?.children || []).some((child) => isActive(child.index))
+}
+
 function logout() {
   auth.logout()
   resetRouter()
@@ -52,15 +111,14 @@ function logout() {
 </script>
 
 <template>
-  <div class="shell">
+  <div class="shell" :class="{ 'is-rail': railCollapsed }">
     <aside class="side">
       <div class="brand">
         <BrandLogo />
         <span class="brand__sub">管理中台</span>
       </div>
-
-      <nav class="side-nav" aria-label="管理端导航">
-        <section v-for="m in menus" :key="m.index" class="nav-group">
+      <nav id="admin-side-nav" class="side-nav" aria-label="管理端导航">
+        <section v-for="m in menus" :key="m.index" class="nav-group" :class="{ 'has-active': groupHasActive(m) }">
           <button
             v-if="m.children?.length"
             type="button"
@@ -70,7 +128,7 @@ function logout() {
             :title="m.title"
             @click="toggle(m.index)"
           >
-            <AppIcon name="cpu" :size="16" />
+            <AppIcon :name="menuIcon(m.index)" :size="16" />
             <span class="nav-group__name">{{ m.title }}</span>
             <span class="nav-group__short" aria-hidden="true">{{ String(m.title || '').slice(0, 2) }}</span>
             <AppIcon class="nav-group__chev" :class="{ 'is-collapsed': collapsed[m.index] }" name="chevronDown" :size="14" />
@@ -81,14 +139,14 @@ function logout() {
             <span class="nav-link__short" aria-hidden="true">{{ shortLabel(m.index, m.title) }}</span>
           </RouterLink>
 
-          <div v-if="m.children?.length" v-show="!collapsed[m.index]" class="nav-group__items">
+          <div v-if="m.children?.length" v-show="railCollapsed || !collapsed[m.index]" class="nav-group__items">
             <RouterLink
               v-for="c in m.children"
               :key="c.index"
               :to="c.index"
               class="nav-link"
               :class="{ active: isActive(c.index) }"
-              :title="c.title"
+              :title="`${m.title} · ${c.title}`"
               :aria-label="c.title"
               :aria-current="isActive(c.index) ? 'page' : undefined"
             >
@@ -100,6 +158,13 @@ function logout() {
         </section>
       </nav>
 
+      <div class="side-account" :title="`${adminName} · ${adminRoleLabel}`" :aria-label="`当前账号：${adminName}，${adminRoleLabel}`">
+        <span class="side-account__avatar" aria-hidden="true">{{ adminInitial }}</span>
+        <span class="side-account__copy">
+          <b>{{ adminName }}</b>
+          <small>{{ adminRoleLabel }}</small>
+        </span>
+      </div>
       <div class="side-foot">
         <span>WeaveCompute</span>
         <span>管理中台</span>
@@ -108,11 +173,24 @@ function logout() {
 
     <div class="main">
       <header class="top">
-        <nav class="crumbs" aria-label="面包屑">
-          <span class="crumbs__root">{{ rootTitle }}</span>
-          <AppIcon name="chevronRight" :size="13" />
-          <span class="crumbs__cur">{{ title }}</span>
-        </nav>
+        <div class="top__left">
+          <button
+            type="button"
+            class="sidebar-toggle"
+            :aria-expanded="!railCollapsed"
+            aria-controls="admin-side-nav"
+            :aria-label="railCollapsed ? '展开侧栏导航' : '收起侧栏导航'"
+            :title="railCollapsed ? '展开侧栏' : '收起侧栏'"
+            @click="toggleRail"
+          >
+            <AppIcon :name="railCollapsed ? 'panelLeftOpen' : 'panelLeftClose'" :size="18" :stroke-width="1.7" />
+          </button>
+          <nav class="crumbs" aria-label="面包屑">
+            <span class="crumbs__root">{{ rootTitle }}</span>
+            <AppIcon name="chevronRight" :size="13" />
+            <span class="crumbs__cur">{{ title }}</span>
+          </nav>
+        </div>
         <div class="top__right">
           <span class="top__phone">{{ phone }}</span>
           <span class="top__rule" aria-hidden="true" />
@@ -135,6 +213,10 @@ function logout() {
   grid-template-columns: 236px minmax(0, 1fr);
   min-height: 100vh;
   background: var(--zs-bg);
+  transition: grid-template-columns 0.22s ease;
+}
+.shell.is-rail {
+  grid-template-columns: 76px minmax(0, 1fr);
 }
 .side {
   position: sticky;
@@ -171,25 +253,39 @@ function logout() {
   scrollbar-width: thin;
 }
 .nav-group + .nav-group {
-  margin-top: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--zs-line-soft);
 }
 .nav-group__head {
   width: 100%;
-  height: 32px;
+  height: 28px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 8px;
+  gap: 7px;
+  padding: 0 6px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   color: var(--zs-text-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.06em;
   text-align: left;
-  cursor: default;
+  cursor: pointer;
+}
+.nav-group__head :deep(.app-icon) {
+  color: #7d97b4;
+}
+.nav-group__head:hover {
+  color: var(--zs-text-muted);
+}
+.nav-group__head:hover :deep(.app-icon) {
+  color: #557696;
+}
+.nav-group.has-active > .nav-group__head {
+  color: var(--zs-text-muted);
 }
 .nav-group__name {
   flex: 1;
@@ -199,17 +295,42 @@ function logout() {
   text-overflow: ellipsis;
 }
 .nav-group__chev {
-  color: #7691ad;
+  color: #95acc5;
   transition: transform 0.18s ease;
 }
 .nav-group__chev.is-collapsed {
   transform: rotate(-90deg);
 }
 .nav-group__items {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-top: 3px;
+  margin: 4px 0 0 8px;
+  padding-left: 10px;
+  border-left: 1px solid #e1ecf8;
+}
+.nav-group__items .nav-link {
+  height: 35px;
+  gap: 8px;
+  padding: 0 8px;
+  color: var(--zs-text-secondary);
+  font-size: 13px;
+}
+.nav-group__items .nav-link :deep(.app-icon) {
+  color: #6e8eaf;
+}
+.nav-group__items .nav-link:hover {
+  background: #f1f8ff;
+  color: var(--zs-accent-deep);
+}
+.nav-group__items .nav-link:hover :deep(.app-icon) {
+  color: var(--zs-accent-deep);
+}
+.nav-group__items .nav-link.active {
+  background: #e8f2ff;
+  color: var(--zs-accent-deep);
+  box-shadow: inset 2px 0 0 var(--zs-accent);
 }
 .nav-link {
   display: flex;
@@ -252,6 +373,52 @@ function logout() {
 .nav-group__short {
   display: none;
 }
+.side-account {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: auto;
+  padding: 10px;
+  border: 1px solid #d9e6f4;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.7);
+  min-width: 0;
+}
+.side-account__avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #e1efff;
+  color: #1a55a8;
+  font-size: 13px;
+  font-weight: 600;
+}
+.side-account__copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.side-account__copy b {
+  overflow: hidden;
+  color: var(--zs-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-account__copy small {
+  overflow: hidden;
+  color: var(--zs-text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .side-foot {
   display: flex;
   justify-content: space-between;
@@ -281,6 +448,31 @@ function logout() {
   background: rgba(244, 248, 254, 0.92);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--zs-line-soft);
+}
+.top__left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.sidebar-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #5d7b9b;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.sidebar-toggle:hover {
+  border-color: #d1e1f4;
+  background: #eef6ff;
+  color: var(--zs-accent-deep);
 }
 .crumbs {
   display: flex;
@@ -342,8 +534,55 @@ function logout() {
 }
 .content {
   padding: 22px 30px 38px;
-  max-width: 1560px;
   width: 100%;
+}
+.shell.is-rail .side {
+  padding: 18px 9px 12px;
+}
+.shell.is-rail .brand {
+  align-items: center;
+  padding: 0 0 14px;
+}
+.shell.is-rail .brand :deep(.brand-logo__text),
+.shell.is-rail .brand__sub {
+  display: none;
+}
+.shell.is-rail .nav-group + .nav-group {
+  margin-top: 7px;
+  padding-top: 8px;
+}
+.shell.is-rail .nav-group__head {
+  display: none;
+}
+.shell.is-rail .nav-group__items {
+  gap: 3px;
+  margin: 0;
+  padding-left: 0;
+  border-left: 0;
+}
+.shell.is-rail .nav-link {
+  flex-direction: column;
+  justify-content: center;
+  height: 50px;
+  gap: 3px;
+  padding: 2px 0;
+}
+.shell.is-rail .nav-link__text {
+  display: none;
+}
+.shell.is-rail .nav-link__short {
+  display: block;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.15;
+}
+.shell.is-rail .side-foot {
+  display: none;
+}
+.shell.is-rail .side-account {
+  display: none;
 }
 @media (max-width: 1120px) {
   .shell {
@@ -351,6 +590,9 @@ function logout() {
   }
   .side {
     padding: 18px 9px 12px;
+  }
+  .sidebar-toggle {
+    display: none;
   }
   .brand {
     align-items: center;
@@ -367,6 +609,10 @@ function logout() {
     gap: 2px;
     padding: 0;
   }
+  .nav-group + .nav-group {
+    margin-top: 7px;
+    padding-top: 8px;
+  }
   .nav-group__name,
   .nav-group__chev {
     display: none;
@@ -379,12 +625,19 @@ function logout() {
     letter-spacing: 0;
     line-height: 1.1;
   }
-  .nav-link {
+  .nav-link,
+  .nav-group__items .nav-link {
     flex-direction: column;
     justify-content: center;
     height: 50px;
     gap: 3px;
     padding: 2px 0;
+  }
+  .nav-group__items {
+    gap: 3px;
+    margin: 3px 0 0;
+    padding-left: 0;
+    border-left: 0;
   }
   .nav-link__text {
     display: none;
@@ -398,6 +651,9 @@ function logout() {
     line-height: 1.15;
   }
   .side-foot {
+    display: none;
+  }
+  .side-account {
     display: none;
   }
   .top {

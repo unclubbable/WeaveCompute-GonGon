@@ -23,9 +23,50 @@ export function setProviderStatus(id, status) {
   })
 }
 
-/** 管理端查看用户 API Key（仅用于流水行的只读关联展示） */
+/** 管理端：全平台用户统一 Key（脱敏前缀，无明文） */
 export function listAdminKeys(params) {
   return request(`/api/model/admin/keys${qs(params)}`)
+}
+
+/** 管理端 Key 查询：服务端筛选/用量状态/排序/分页，usage 来自 bill 汇总。 */
+export function queryAdminKeys(params = {}) {
+  return request(`/api/model/admin/keys/query${qs(params)}`)
+}
+
+/** 调用流水/Key 抽屉的 Key 选择器选项（只含摘要字段）。 */
+export function listAdminKeyOptions(params = {}) {
+  return request(`/api/model/admin/key-options${qs(params)}`)
+}
+
+/** 调用的真实对话（管理员、按需）：只返回该轮 user/assistant 消息。 */
+export function getAdminChatRound(requestId) {
+  return request(`/api/model/admin/chat-round${qs({ requestId })}`)
+}
+
+/** 管理员只读会话（?sessionId= 深链）：仅 user/assistant 消息 + 会话标识。 */
+export function getAdminChatSession(sessionId) {
+  return request(`/api/model/admin/chat-round${qs({ sessionId })}`)
+}
+
+export function setAdminKeyStatus(id, status) {
+  return request(`/api/model/admin/keys/${id}/status`, {
+    method: 'PUT',
+    body: { status },
+  })
+}
+
+/** 管理员为指定用户新建 Key：返回新明文 apiKey（仅本次展示）。 */
+export function createAdminKey(body) {
+  return request('/api/model/admin/keys', { method: 'POST', body })
+}
+
+/** 管理员重置 Key 密钥：返回新明文 apiKey（仅本次展示）。 */
+export function resetAdminKey(id) {
+  return request(`/api/model/admin/keys/${id}/reset`, { method: 'POST' })
+}
+
+export function deleteAdminKey(id) {
+  return request(`/api/model/admin/keys/${id}`, { method: 'DELETE' })
 }
 
 export function listContracts(params) {
@@ -109,6 +150,11 @@ export function setChannelKeyStatus(id, status) {
 
 export function listCatalog(params) {
   return request(`/api/model/admin/catalog${qs(params)}`)
+}
+
+/** 公开目录（只读）：没有模型管理权限的财务/流水角色用它映射名称与 Logo。 */
+export function listPublicCatalog(params = {}) {
+  return request(`/api/model/catalog${qs(params)}`)
 }
 
 export function getCatalog(id) {

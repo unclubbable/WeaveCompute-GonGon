@@ -28,7 +28,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .addPathPatterns(
                         "/api/bill/wallet/**",
                         "/api/bill/ledger/mine",
+                        "/api/bill/ledger/mine/**",
                         "/api/bill/usage/mine",
+                        "/api/bill/usage/mine/**",
                         "/api/bill/alerts/**",
                         "/api/bill/pay/**"
                 )

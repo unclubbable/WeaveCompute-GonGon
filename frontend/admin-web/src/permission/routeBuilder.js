@@ -30,6 +30,7 @@ export function buildRoutesFromRouters(routers = []) {
           rawTitle: c.meta?.title || c.name,
           perm: c.meta?.perm,
           component: c.component,
+          userKind: c.meta?.userKind || null,
         },
       })
     }

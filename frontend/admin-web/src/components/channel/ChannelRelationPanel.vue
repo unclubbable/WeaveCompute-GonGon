@@ -55,11 +55,11 @@ async function copyPlainKey() {
 </script>
 
 <template>
-      <aside v-if="channel" class="rel-panel" aria-label="渠道关系摘要">
+  <aside v-if="channel" class="rel-panel" aria-label="渠道详情">
         <div class="rel-panel__head">
           <div class="rel-panel__title-row">
             <div class="rel-panel__title">
-              <p class="rel-panel__eyebrow">渠道关系</p>
+        <p class="rel-panel__eyebrow">渠道详情</p>
               <h2>{{ channel.name }}</h2>
             </div>
             <div v-if="canEdit" class="rel-panel__head-actions">
@@ -186,7 +186,7 @@ async function copyPlainKey() {
           </section>
         </div>
       </aside>
-      <aside v-else class="rel-panel rel-panel--empty" aria-label="渠道关系摘要">
+  <aside v-else class="rel-panel rel-panel--empty" aria-label="渠道详情">
         <div class="rel-panel__empty">{{ loading ? '正在加载渠道…' : '没有可查看的渠道' }}</div>
       </aside>
 </template>

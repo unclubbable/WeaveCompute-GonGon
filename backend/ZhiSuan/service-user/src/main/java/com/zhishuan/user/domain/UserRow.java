@@ -1,5 +1,7 @@
 package com.zhishuan.user.domain;
 
+import java.time.LocalDateTime;
+
 public class UserRow {
 
     private Long id;
@@ -7,6 +9,7 @@ public class UserRow {
     private String passwordHash;
     private String nickname;
     private Integer status;
+    private LocalDateTime createdAt;
 
     public Long getId() {
         return id;
@@ -46,5 +49,13 @@ public class UserRow {
 
     public void setStatus(Integer status) {
         this.status = status;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
     }
 }

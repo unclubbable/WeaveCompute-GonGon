@@ -9,6 +9,7 @@ import org.springframework.util.StringUtils;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -40,6 +41,28 @@ public class UserAuthRepository {
         } catch (EmptyResultDataAccessException ex) {
             return null;
         }
+    }
+
+    /**
+     * 用户关键字：ID 精确 / 昵称模糊 / 手机号模糊。q 为空返回空列表。
+     * LIKE 中的 %、_、! 使用 ! 转义，避免通配滥用。
+     */
+    public List<Long> searchUserIds(String q) {
+        if (!StringUtils.hasText(q)) {
+            return Collections.emptyList();
+        }
+        String kw = q.trim();
+        String like = "%" + kw.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("SELECT id FROM zs_user WHERE (");
+        if (kw.matches("\\d{1,18}")) {
+            sql.append("id = ? OR ");
+            args.add(Long.parseLong(kw));
+        }
+        sql.append("nickname LIKE ? ESCAPE '!' OR phone LIKE ? ESCAPE '!') ORDER BY id ASC");
+        args.add(like);
+        args.add(like);
+        return userJdbcTemplate.query(sql.toString(), (rs, i) -> rs.getLong(1), args.toArray());
     }
 
     /** userId → 展示名（优先 nickname，否则手机号）。 */

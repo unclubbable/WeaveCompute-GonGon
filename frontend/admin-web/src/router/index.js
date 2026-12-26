@@ -9,6 +9,10 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
+    // 旧链接兼容：/model/usage 已在信息架构中迁到 /user/usage，保留 query 与 hash。
+    { path: '/model/usage', redirect: (to) => ({ path: '/user/usage', query: to.query, hash: to.hash }) },
+    { path: '/user/admins', redirect: (to) => ({ path: '/system/admins', query: to.query, hash: to.hash }) },
+    { path: '/user/roles', redirect: (to) => ({ path: '/system/roles', query: to.query, hash: to.hash }) },
     {
       path: '/',
       name: 'RootLayout',
@@ -21,6 +25,7 @@ const router = createRouter({
 
 let registering = false
 let dynamicRouteNames = []
+let dynamicGroupNames = []
 
 function removeDynamicRoutes() {
   const names = new Set([...dynamicRouteNames, 'RootRedirect', 'EmptyHome'])
@@ -28,6 +33,10 @@ function removeDynamicRoutes() {
     if (name && router.hasRoute(name)) router.removeRoute(name)
   }
   dynamicRouteNames = []
+  for (const name of dynamicGroupNames) {
+    if (name && router.hasRoute(name)) router.removeRoute(name)
+  }
+  dynamicGroupNames = []
 }
 
 async function ensureDynamicRoutes() {
@@ -41,10 +50,24 @@ async function ensureDynamicRoutes() {
     for (const name of stale) {
       if (router.hasRoute(name)) router.removeRoute(name)
     }
+    for (const name of dynamicGroupNames) {
+      if (router.hasRoute(name)) router.removeRoute(name)
+    }
+    dynamicGroupNames = []
     for (const child of children) {
       router.addRoute('RootLayout', child)
     }
     dynamicRouteNames = children.map((c) => c.name).filter(Boolean)
+    // 每个一级菜单的根路径落到该组第一个有权限的子项（财务组默认 /bill/finance）。
+    for (const m of auth.state.menus || []) {
+      if (!m?.children?.length) continue
+      const rootPath = String(m.index || '').replace(/^\//, '')
+      const firstPath = String(m.children[0].index || '').replace(/^\//, '')
+      if (!rootPath || !firstPath) continue
+      const name = `GroupRedirect_${rootPath.replace(/[^a-zA-Z0-9]/g, '_')}`
+      router.addRoute('RootLayout', { path: rootPath, name, redirect: `/${firstPath}` })
+      dynamicGroupNames.push(name)
+    }
 
     const first = pickDefaultRoute(children)
     if (first) {

@@ -291,7 +291,7 @@ onMounted(async () => {
       <div class="sheet" v-loading="loading">
         <div class="chan-cap">
           <span />
-          <span>渠道 / 上游地址 / 关系</span>
+              <span>渠道 / 上游地址 / 详情</span>
           <span>状态</span>
         </div>
         <div v-if="filteredChannels.length" class="chan-list">

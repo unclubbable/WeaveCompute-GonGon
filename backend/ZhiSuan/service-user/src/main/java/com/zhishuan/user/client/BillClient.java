@@ -62,6 +62,16 @@ public class BillClient {
         return 0L;
     }
 
+    public Map<String, Object> deleteUserData(long userId) {
+        Result<Map<String, Object>> result = exchange(
+                HttpMethod.DELETE,
+                "/api/bill/internal/users/" + userId + "/data",
+                null,
+                new ParameterizedTypeReference<Result<Map<String, Object>>>() {}
+        );
+        return result.getData();
+    }
+
     private Map<String, Object> post(String path, Object body) {
         Result<Map<String, Object>> result = exchange(
                 HttpMethod.POST,

@@ -70,7 +70,7 @@ function downloadContract() {
 </script>
 
 <template>
-    <EntityDrawer :open="!!contract" label="合同关系摘要" @close="closeDrawer">
+  <EntityDrawer :open="!!contract" label="合同详情" @close="closeDrawer">
       <template v-if="contract">
         <div class="ed__head">
           <div class="ed__head-main">
@@ -86,7 +86,7 @@ function downloadContract() {
               </div>
             </div>
           </div>
-          <button type="button" class="ed__close" data-autofocus aria-label="关闭关系摘要" @click="closeDrawer">
+        <button type="button" class="ed__close" data-autofocus aria-label="关闭合同详情" @click="closeDrawer">
             <AppIcon name="x" :size="16" />
           </button>
         </div>

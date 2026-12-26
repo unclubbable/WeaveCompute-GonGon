@@ -99,7 +99,7 @@ function goContract(contractId) {
 </script>
 
 <template>
-  <EntityDrawer :open="!!model" label="模型关系摘要" @close="closeDrawer">
+  <EntityDrawer :open="!!model" label="模型详情" @close="closeDrawer">
     <template v-if="model">
       <div class="ed__head">
         <div class="ed__head-main">
@@ -115,14 +115,14 @@ function goContract(contractId) {
             </div>
           </div>
         </div>
-        <button type="button" class="ed__close" data-autofocus aria-label="关闭关系摘要" @click="closeDrawer">
+          <button type="button" class="ed__close" data-autofocus aria-label="关闭模型详情" @click="closeDrawer">
           <AppIcon name="x" :size="16" />
         </button>
       </div>
 
       <div class="ed__body">
         <section class="ed__section">
-          <h3>依赖关系 <span class="count">合同、渠道与厂商</span></h3>
+          <h3>依赖项 <span class="count">合同、渠道与厂商</span></h3>
           <div class="rel-list">
             <button v-if="relContract" type="button" class="rel-tile" @click="goContract(model.contractId)">
               <span class="rel-tile__ico"><AppIcon name="file" :size="17" /></span>
