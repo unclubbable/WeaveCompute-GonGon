@@ -11,6 +11,7 @@ export const BIZ_LABEL = {
   USAGE: '模型扣费',
   MODEL_USAGE: '模型扣费',
   RECHARGE_MOCK: '联调充值',
+  RECHARGE: '支付宝充值',
   ALIPAY_RECHARGE: '支付宝充值',
   COMPUTE: '算力消费',
 }

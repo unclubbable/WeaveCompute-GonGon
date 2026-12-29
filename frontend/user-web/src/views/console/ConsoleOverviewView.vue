@@ -8,7 +8,6 @@ import {
   ArrowUpRight,
   ChartNoAxesColumnIncreasing,
   CircleCheck,
-  FlaskConical,
   Info,
   RefreshCw,
   Settings2,
@@ -21,19 +20,19 @@ import {
   fetchWallet,
   queryMyAlerts,
   queryMyLedger,
-  rechargeMock,
   usageMineOverview,
 } from '../../api/bill.js'
 import { listMyKeys } from '../../api/keys.js'
 import { fetchPlazaCatalog } from '../../api/catalog.js'
 import { getUser } from '../../api/auth.js'
-import { formatCents, formatSignedCents, yuanToCents } from '../../utils/money.js'
+import { formatCents, formatSignedCents } from '../../utils/money.js'
 import { formatDateTime } from '../../utils/datetime.js'
 import { addDays, shortDate, todayStr } from './date-range.js'
 import { bizLabel, displayNameOf, formatTokenCount } from './console-agg.js'
 import UsageTrendChart from './components/UsageTrendChart.vue'
 import ModelSpendBars from './components/ModelSpendBars.vue'
-import ConsoleDrawer from './components/ConsoleDrawer.vue'
+import AlipayRechargeDrawer from './components/AlipayRechargeDrawer.vue'
+import RechargePayMethodDialog from './components/RechargePayMethodDialog.vue'
 
 const router = useRouter()
 const user = getUser()
@@ -139,12 +138,9 @@ function openDay(date) {
   router.push({ path: '/account/usage', query: { tab: 'usage', from: date, to: date } })
 }
 
-/* ---------------- 联调充值（真实 recharge-mock） ---------------- */
-const rechargeOpen = ref(false)
-const rechargeYuan = ref('10')
-const recharging = ref(false)
-const rechargeError = ref('')
-const rechargeQuick = ['10', '50', '100']
+/* ---------------- 充值：先选支付方式 ---------------- */
+const payMethodOpen = ref(false)
+const alipayOpen = ref(false)
 
 const notice = ref(null)
 let noticeTimer = 0
@@ -160,36 +156,31 @@ function dismissNotice() {
   notice.value = null
 }
 
-function openRecharge() {
-  rechargeYuan.value = '10'
-  rechargeError.value = ''
-  rechargeOpen.value = true
+function openPayMethod() {
+  payMethodOpen.value = true
 }
 
-function closeRecharge() {
-  if (recharging.value) return
-  rechargeOpen.value = false
+function closePayMethod() {
+  payMethodOpen.value = false
 }
 
-async function onRecharge() {
-  const cents = yuanToCents(rechargeYuan.value)
-  if (cents == null) {
-    rechargeError.value = '请输入大于 0 的金额（元）'
-    return
-  }
-  recharging.value = true
-  rechargeError.value = ''
-  try {
-    await rechargeMock(cents, { permanent: true })
-    rechargeOpen.value = false
-    pushNotice(`已入账 ${formatCents(cents)}（联调假充值）`, 'ok')
-    window.dispatchEvent(new CustomEvent('zs-wallet-changed'))
-    await Promise.allSettled([loaders.wallet(), loaders.ledger(), loaders.alerts()])
-  } catch (e) {
-    rechargeError.value = e?.message || '充值失败'
-  } finally {
-    recharging.value = false
-  }
+function onSelectPayMethod(method) {
+  payMethodOpen.value = false
+  if (method === 'alipay') alipayOpen.value = true
+}
+
+function closeAlipay() {
+  alipayOpen.value = false
+}
+
+async function onAlipayPaid(payload) {
+  const cents = Number(payload?.amountCents)
+  pushNotice(
+    Number.isFinite(cents) ? `已到账 ${formatCents(cents)}` : '已到账',
+    'ok',
+  )
+  window.dispatchEvent(new CustomEvent('zs-wallet-changed'))
+  await Promise.allSettled([loaders.wallet(), loaders.ledger(), loaders.alerts()])
 }
 
 onMounted(loadAll)
@@ -218,9 +209,9 @@ onBeforeUnmount(() => window.clearTimeout(noticeTimer))
           <RefreshCw :size="14" :stroke-width="1.9" :class="{ 'uc-spin': refreshing }" aria-hidden="true" />
           刷新
         </button>
-        <button type="button" class="uc-btn uc-btn--ghost uc-btn--sm" @click="openRecharge">
-          <FlaskConical :size="14" :stroke-width="1.9" aria-hidden="true" />
-          联调充值
+        <button type="button" class="uc-btn uc-btn--primary uc-btn--sm" @click="openPayMethod">
+          <Wallet :size="14" :stroke-width="1.9" aria-hidden="true" />
+          充值
         </button>
       </div>
     </header>
@@ -611,74 +602,17 @@ onBeforeUnmount(() => window.clearTimeout(noticeTimer))
       </section>
     </div>
 
-    <!-- 联调充值抽屉 -->
-    <ConsoleDrawer
-      :open="rechargeOpen"
-      eyebrow="联调工具"
-      title="联调充值"
-      size="sm"
-      @close="closeRecharge"
-    >
-      <div class="rc">
-        <div class="rc__note">
-          <span class="rc__note-icon" aria-hidden="true">
-            <FlaskConical :size="18" :stroke-width="1.8" />
-          </span>
-          <div>
-            <strong>假充值 · 仅用于联调</strong>
-            <p>调用真实 recharge-mock 接口，入账金额会立即计入可用余额（永久有效）。</p>
-          </div>
-        </div>
+    <RechargePayMethodDialog
+      :open="payMethodOpen"
+      @close="closePayMethod"
+      @select="onSelectPayMethod"
+    />
 
-        <div class="uc-field">
-          <label class="uc-label" for="ov-recharge-amount">充值金额（元）</label>
-          <input
-            id="ov-recharge-amount"
-            v-model="rechargeYuan"
-            class="uc-input rc__input"
-            type="number"
-            inputmode="decimal"
-            min="0.01"
-            step="0.01"
-            autocomplete="off"
-            placeholder="例如 10"
-            @keyup.enter="onRecharge"
-          >
-        </div>
-
-        <div class="rc__quick">
-          <button
-            v-for="amt in rechargeQuick"
-            :key="amt"
-            type="button"
-            class="uc-btn uc-btn--sm"
-            :class="Number(rechargeYuan) === Number(amt) ? 'uc-btn--soft' : 'uc-btn--ghost'"
-            @click="rechargeYuan = amt"
-          >
-            {{ amt }} 元
-          </button>
-        </div>
-
-        <p v-if="rechargeError" class="uc-notice uc-notice--err rc__error" role="alert">
-          <Info :size="15" :stroke-width="1.9" aria-hidden="true" />
-          <span>{{ rechargeError }}</span>
-        </p>
-
-        <p class="uc-help">
-          这不是真实支付。充值后的余额可在「账户流水」中看到对应的 RECHARGE_MOCK 记录。
-        </p>
-      </div>
-
-      <template #footer>
-        <button type="button" class="uc-btn uc-btn--ghost uc-btn--sm" :disabled="recharging" @click="closeRecharge">
-          取消
-        </button>
-        <button type="button" class="uc-btn uc-btn--primary uc-btn--sm" :disabled="recharging" @click="onRecharge">
-          <FlaskConical :size="14" :stroke-width="1.9" aria-hidden="true" />
-          {{ recharging ? '入账中…' : '确认充值' }}
-        </button>
-      </template>
-    </ConsoleDrawer>
+    <AlipayRechargeDrawer
+      :open="alipayOpen"
+      @close="closeAlipay"
+      @paid="onAlipayPaid"
+    />
   </section>
 </template>
 
@@ -1287,68 +1221,6 @@ onBeforeUnmount(() => window.clearTimeout(noticeTimer))
 
 .ov-alerts__setting:hover {
   color: #1d4ed8;
-}
-
-/* ---------------- Recharge drawer ---------------- */
-.rc {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-
-.rc__note {
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-  padding: 13px 14px;
-  border: 1px solid rgba(37, 99, 235, 0.12);
-  border-radius: 14px;
-  background:
-    radial-gradient(90% 160% at 100% 0%, rgba(219, 234, 254, 0.65), transparent 64%),
-    linear-gradient(180deg, #fbfdff 0%, #f5faff 100%);
-}
-
-.rc__note-icon {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: #e3efff;
-  color: #2563eb;
-}
-
-.rc__note strong {
-  display: block;
-  color: #173456;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.45;
-}
-
-.rc__note p {
-  margin: 3px 0 0;
-  color: #566d88;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.rc__input {
-  height: 44px;
-  font-family: var(--zs-font-mono);
-  font-size: 1.05rem;
-  font-weight: 650;
-}
-
-.rc__quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.rc__error {
-  margin: 0;
 }
 
 @keyframes ov-shimmer {

@@ -1,47 +1,71 @@
 # WeaveCompute（织算）
 
-统一 AI 模型网关 + 用户站 / 管理端。本仓库是可联调的工程代码；本地台账在 `doc/`（已 ignore）。
+## 端口
 
-## 结构
+| 路径 | 端口 |
+|------|------|
+| `backend/ZhiSuan/gateweb` | 8080 |
+| `backend/ZhiSuan/service-user` | 8081 |
+| `backend/ZhiSuan/service-model` | 8082 |
+| `backend/ZhiSuan/service-bill` | 8083 |
+| `frontend/user-web` | 5173 |
+| `frontend/admin-web` | 5174 |
 
-| 路径 | 说明 | 本地端口 |
-|------|------|----------|
-| `backend/ZhiSuan/gateweb` | 网关 | 8080 |
-| `backend/ZhiSuan/service-user` | 注册登录、管理端 RBAC | 8081 |
-| `backend/ZhiSuan/service-model` | 目录 / Key / 问答 | 8082 |
-| `backend/ZhiSuan/service-bill` | 钱包 / 流水 / 预警 | 8083 |
-| `frontend/user-web` | 用户站（广场、问答、控制台） | 5173 |
-| `frontend/admin-web` | 管理端 | 5174 |
+---
 
-## 本机联调（最短）
+## 用户站
 
-1. 中间件与库按各服务 `application-local.yml.example` 配好（`application-local.yml` 不入库）。
-2. 后端（在 `backend/ZhiSuan`）：
+首页、模型广场、网页问答、控制台（余额 / 用量 / 充值）、用量流水、我的 Key 。
 
-```bash
-mvn -q -pl gateweb,service-user,service-model,service-bill -am package -DskipTests
-# 四个终端分别：
-mvn -pl gateweb spring-boot:run
-mvn -pl service-user spring-boot:run
-mvn -pl service-model spring-boot:run
-mvn -pl service-bill spring-boot:run
-```
+| 页面 | 截图 |
+|------|------|
+| 首页 | ![首页](assets/user/user-home.png) |
+| 模型广场 | ![广场](assets/user/user-plaza.png) |
+| 网页问答 | ![问答](assets/user/user-chat.png) |
+| 控制台总览 | ![控制台](assets/user/user-console.png) |
+| 用量与流水 | ![用量](assets/user/user-usage.png) |
+| 我的 Key | ![Key](assets/user/user-key.png) |
 
-3. 前端：
+### 问答页面
 
-```bash
-cd frontend/user-web && npm install && npm run dev
-cd frontend/admin-web && npm install && npm run dev
-```
+| DeepSeek | Mock Forward |
+|----------|--------------|
+| ![deepseek](assets/user/user-chat-deepseek.png) | ![mock](assets/user/user-chat-other-model.png) |
 
-用户站 / 管理端的 `/api` 已代理到网关 `8080`。
+### 支付宝扫码
 
-## 联调账号口径
+控制台点「充值」→ 选支付宝 → 填金额 → 出收款码
 
-- 用户端示例：`15069840419` / `Test1234`（以你库内实际账号为准）
-- 管理端：同体系登录；需已绑管理角色（见 `service-user` README）
+| 选支付方式 | 填金额 | 收款码 |
+|------------|--------|--------|
+| ![方式](assets/user/user-pay-method.png) | ![金额](assets/user/user-alipay-amount.png) | ![收款码](assets/user/user-alipay-qr.png) |
 
-## 说明
+---
 
-- 算力市场、Agent 下载、文档中心等仍有占位页，未全量落地。
-- 更细的模块说明见各子目录 README。
+## 管理端
+
+模型目录 / 渠道 / 合同、调用流水、用户与 Key、角色、财务分析、账本、预警
+
+| 页面 | 截图 |
+|------|------|
+| 模型目录 | ![目录](assets/admin/admin-catalog.png) |
+| 渠道与 Key | ![渠道](assets/admin/admin-channels.png) |
+| 厂商合同 | ![合同](assets/admin/admin-contracts.png) |
+| 调用流水 | ![流水](assets/admin/admin-usage.png) |
+| 用户端用户 | ![用户](assets/admin/admin-clients.png) |
+| 用户 Key | ![用户Key](assets/admin/admin-keys.png) |
+| 管理端用户 | ![管理员](assets/admin/admin-admins.png) |
+| 角色列表 | ![角色](assets/admin/admin-roles.png) |
+| 财务分析 | ![财务](assets/admin/admin-finance.png) |
+| 账户流水 | ![账本](assets/admin/admin-ledger.png) |
+| 余额预警 | ![预警](assets/admin/admin-alerts.png) |
+
+---
+
+## 算力市场
+
+## 文档中心
+
+## Agent客户端
+
+## 客服工单

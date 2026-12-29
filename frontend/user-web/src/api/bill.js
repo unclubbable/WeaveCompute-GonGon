@@ -29,6 +29,27 @@ export function rechargeMock(amountCents, { permanent = true, expireAt } = {}) {
   })
 }
 
+/** 支付宝当面付预下单：返回 outTradeNo / qrCode / amountCents 等 */
+export function alipayPrecreate(amountCents) {
+  return apiJson('/api/bill/pay/alipay/precreate', {
+    method: 'POST',
+    body: { amountCents },
+  })
+}
+
+/** 查支付单；待支付时服务端可能查单补入账 */
+export function alipayOrderStatus(outTradeNo) {
+  return apiJson(`/api/bill/pay/orders/${encodeURIComponent(outTradeNo)}`)
+}
+
+/** 本机模拟支付成功（需后端 allow-local-simulate=true） */
+export function alipayLocalSimulate(outTradeNo) {
+  return apiJson('/api/bill/pay/alipay/local-simulate', {
+    method: 'POST',
+    body: { outTradeNo },
+  })
+}
+
 export function fetchLedgerMine(limit = 50) {
   return apiJson(`/api/bill/ledger/mine?limit=${limit}`)
 }
