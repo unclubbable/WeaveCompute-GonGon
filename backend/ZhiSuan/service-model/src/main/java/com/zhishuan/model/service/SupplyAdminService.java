@@ -21,9 +21,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 @Service
 public class SupplyAdminService {
@@ -35,7 +35,6 @@ public class SupplyAdminService {
     private final ChannelKeyRepository channelKeyRepository;
     private final CatalogRepository catalogRepository;
     private final ModelRouteRepository modelRouteRepository;
-    private final OssObjectStore ossObjectStore;
     private final PlazaCatalogCache plazaCatalogCache;
 
     public SupplyAdminService(ProviderRepository providerRepository,
@@ -45,7 +44,6 @@ public class SupplyAdminService {
                               ChannelKeyRepository channelKeyRepository,
                               CatalogRepository catalogRepository,
                               ModelRouteRepository modelRouteRepository,
-                              OssObjectStore ossObjectStore,
                               PlazaCatalogCache plazaCatalogCache) {
         this.providerRepository = providerRepository;
         this.contractRepository = contractRepository;
@@ -54,7 +52,6 @@ public class SupplyAdminService {
         this.channelKeyRepository = channelKeyRepository;
         this.catalogRepository = catalogRepository;
         this.modelRouteRepository = modelRouteRepository;
-        this.ossObjectStore = ossObjectStore;
         this.plazaCatalogCache = plazaCatalogCache;
     }
 
@@ -187,25 +184,20 @@ public class SupplyAdminService {
         String contentType = StringUtils.hasText(file.getContentType())
                 ? file.getContentType()
                 : "application/octet-stream";
-        String objectKey = ossObjectStore.joinKey(
-                "contract",
-                UUID.randomUUID().toString().replace("-", "") + "_" + original
+        long id = fileRepository.insert(
+                "CONTRACT",
+                null,
+                original,
+                contentType,
+                bytes.length,
+                Base64.getEncoder().encodeToString(bytes)
         );
-        try {
-            ossObjectStore.put(objectKey, bytes, contentType);
-            long id = fileRepository.insert(
-                    "CONTRACT",
-                    null,
-                    original,
-                    contentType,
-                    bytes.length,
-                    objectKey
-            );
-            return fileRepository.findById(id);
-        } catch (RuntimeException ex) {
-            ossObjectStore.deleteQuietly(objectKey);
-            throw ex;
+        Map<String, Object> row = fileRepository.findById(id);
+        // 管理端元数据接口不回传正文
+        if (row != null) {
+            row.remove("contentB64");
         }
+        return row;
     }
 
     public Map<String, Object> getFile(long id) {
@@ -213,17 +205,25 @@ public class SupplyAdminService {
         if (row == null) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "文件不存在");
         }
+        row.remove("contentB64");
         return row;
     }
 
-    /** 合同附件下载（从 OSS 取回）。 */
+    /** 合同附件下载（库内 content_b64）。 */
     public Resource loadFileContent(long id) {
-        Map<String, Object> row = getFile(id);
-        String ossPath = row.get("ossPath") == null ? null : String.valueOf(row.get("ossPath"));
-        if (!StringUtils.hasText(ossPath)) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "该文件不支持预览下载");
+        Map<String, Object> row = fileRepository.findById(id);
+        if (row == null) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "文件不存在");
         }
-        return new ByteArrayResource(ossObjectStore.get(ossPath));
+        Object raw = row.get("contentB64");
+        if (raw == null || !StringUtils.hasText(String.valueOf(raw))) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "该文件不支持预览下载（请重新上传）");
+        }
+        try {
+            return new ByteArrayResource(Base64.getDecoder().decode(String.valueOf(raw).trim()));
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "附件数据损坏，请重新上传");
+        }
     }
 
     // ---------- channel ----------

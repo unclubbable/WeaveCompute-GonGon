@@ -22,8 +22,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
- * C 端问答附件：上传后登记 zs_file（CHAT_UPLOAD/userId），消息发送时转成
- * CHAT_MESSAGE/messageId；下载/预览走用户 JWT 鉴权。
+ * C 端问答附件：上传后正文写入 zs_file.content_b64（storage=DB），
+ * biz=CHAT_UPLOAD/userId；发送后改为 CHAT_MESSAGE/messageId。下载走用户 JWT。
  */
 @RestController
 @RequestMapping("/api/model/chat/files")

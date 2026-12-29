@@ -22,12 +22,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Chat attachments.
  *
- * Bytes live on OSS; zs_file only stores metadata (including oss_path).
+ * Body stored in zs_file.content_b64 (storage=DB); linked to messages via biz_type/biz_id.
  *   CHAT_UPLOAD / biz_id = userId   — uploaded, not sent yet (owner check)
  *   CHAT_MESSAGE / biz_id = messageId — attached to a persisted message
  */
@@ -43,6 +42,9 @@ public class ChatFileService {
     private record TypeRule(String contentType, String kind) { }
 
     public record DownloadFile(Resource resource, String fileName, String contentType, boolean inline) { }
+
+    /** 校验通过后的附件字节（尚未落库）。 */
+    public record AllowedFile(String fileName, String contentType, String kind, byte[] bytes) { }
 
     private static final Map<String, TypeRule> ALLOWED = buildAllowed();
 
@@ -76,21 +78,22 @@ public class ChatFileService {
     private final FileRepository fileRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatSessionRepository chatSessionRepository;
-    private final OssObjectStore ossObjectStore;
 
     public ChatFileService(FileRepository fileRepository,
                            ChatMessageRepository chatMessageRepository,
-                           ChatSessionRepository chatSessionRepository,
-                           OssObjectStore ossObjectStore) {
+                           ChatSessionRepository chatSessionRepository) {
         this.fileRepository = fileRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.chatSessionRepository = chatSessionRepository;
-        this.ossObjectStore = ossObjectStore;
     }
 
     /* ---------- upload / discard ---------- */
 
-    public Map<String, Object> upload(long userId, MultipartFile file) {
+    /**
+     * 校验类型/大小/魔数并读出字节，不写库。
+     * 网页问答上传与开放 API 直推上游共用。
+     */
+    public AllowedFile readAllowedFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "请选择要上传的文件");
         }
@@ -117,27 +120,21 @@ public class ChatFileService {
             throw new BusinessException(ResultCode.PARAM_ERROR, "单个附件不能超过 10 MB");
         }
         validateMagic(ext, bytes);
+        return new AllowedFile(original, rule.contentType(), rule.kind(), bytes);
+    }
 
-        String objectKey = ossObjectStore.joinKey(
-                "chat",
-                String.valueOf(userId),
-                UUID.randomUUID().toString().replace("-", "") + "." + ext
+    public Map<String, Object> upload(long userId, MultipartFile file) {
+        AllowedFile allowed = readAllowedFile(file);
+        String contentB64 = Base64.getEncoder().encodeToString(allowed.bytes());
+        long id = fileRepository.insert(
+                BIZ_UPLOAD,
+                userId,
+                allowed.fileName(),
+                allowed.contentType(),
+                allowed.bytes().length,
+                contentB64
         );
-        try {
-            ossObjectStore.put(objectKey, bytes, rule.contentType());
-            long id = fileRepository.insert(
-                    BIZ_UPLOAD,
-                    userId,
-                    original,
-                    rule.contentType(),
-                    bytes.length,
-                    objectKey
-            );
-            return view(fileRepository.findById(id));
-        } catch (RuntimeException ex) {
-            ossObjectStore.deleteQuietly(objectKey);
-            throw ex;
-        }
+        return view(fileRepository.findById(id));
     }
 
     /** Remove a file that has not been sent yet. Attached files are immutable. */
@@ -149,7 +146,6 @@ public class ChatFileService {
         if (!BIZ_UPLOAD.equals(row.get("bizType")) || bizId(row) == null || bizId(row).longValue() != userId) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "只能移除尚未发送的附件");
         }
-        ossObjectStore.deleteQuietly(ossPath(row));
         fileRepository.deleteById(fileId);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("deleted", true);
@@ -161,11 +157,7 @@ public class ChatFileService {
 
     public DownloadFile loadForDownload(long userId, long fileId) {
         Map<String, Object> row = requireAccessibleRow(userId, fileId);
-        String key = ossPath(row);
-        if (!StringUtils.hasText(key)) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "文件实体不存在");
-        }
-        byte[] bytes = ossObjectStore.get(key);
+        byte[] bytes = bytesOf(row);
         String contentType = row.get("contentType") == null
                 ? "application/octet-stream"
                 : String.valueOf(row.get("contentType"));
@@ -176,6 +168,20 @@ public class ChatFileService {
                 contentType,
                 inline
         );
+    }
+
+    /** 开放 API / 转发：按归属读取附件字节（含 fileName、contentType）。 */
+    public Map<String, Object> loadOwnedPayload(long userId, long fileId) {
+        Map<String, Object> row = requireAccessibleRow(userId, fileId);
+        byte[] bytes = bytesOf(row);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", ((Number) row.get("id")).longValue());
+        out.put("fileName", row.get("fileName"));
+        out.put("contentType", row.get("contentType") == null
+                ? "application/octet-stream"
+                : String.valueOf(row.get("contentType")));
+        out.put("bytes", bytes);
+        return out;
     }
 
     private Map<String, Object> requireAccessibleRow(long userId, long fileId) {
@@ -210,7 +216,7 @@ public class ChatFileService {
 
     /* ---------- message associations ---------- */
 
-    /** Map of messageId -> public attachment views (no OSS keys in API payloads). */
+    /** Map of messageId -> public attachment views (no base64 in API payloads). */
     public Map<Long, List<Map<String, Object>>> listForMessages(List<Long> messageIds) {
         Map<Long, List<Map<String, Object>>> out = new HashMap<>();
         if (messageIds == null || messageIds.isEmpty()) return out;
@@ -289,6 +295,7 @@ public class ChatFileService {
     /**
      * Build OpenAI-compatible content parts for one user turn. Images become
      * image_url data URLs; documents become file parts with file_data.
+     * Note: DeepSeek document upstream expects Files API + file_id; inline PDF may fail.
      */
     public List<Map<String, Object>> contentPartsForModel(List<Map<String, Object>> files, String text) {
         List<Map<String, Object>> parts = new ArrayList<>();
@@ -298,11 +305,7 @@ public class ChatFileService {
         parts.add(textPart);
         if (files == null) return parts;
         for (Map<String, Object> row : files) {
-            String key = ossPath(row);
-            if (!StringUtils.hasText(key)) {
-                throw new BusinessException(ResultCode.BUSINESS_ERROR, "附件文件不存在，请重新上传");
-            }
-            byte[] bytes = ossObjectStore.get(key);
+            byte[] bytes = bytesOf(row);
             String contentType = row.get("contentType") == null
                     ? "application/octet-stream"
                     : String.valueOf(row.get("contentType"));
@@ -327,6 +330,18 @@ public class ChatFileService {
 
     /* ---------- internals ---------- */
 
+    private static byte[] bytesOf(Map<String, Object> row) {
+        Object raw = row == null ? null : row.get("contentB64");
+        if (raw == null || !StringUtils.hasText(String.valueOf(raw))) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "附件文件不存在，请重新上传");
+        }
+        try {
+            return Base64.getDecoder().decode(String.valueOf(raw).trim());
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "附件数据损坏，请重新上传");
+        }
+    }
+
     private Map<String, Object> view(Map<String, Object> row) {
         Map<String, Object> m = new LinkedHashMap<>();
         long id = ((Number) row.get("id")).longValue();
@@ -347,11 +362,6 @@ public class ChatFileService {
     private static Long bizId(Map<String, Object> row) {
         Object value = row == null ? null : row.get("bizId");
         return value instanceof Number ? ((Number) value).longValue() : null;
-    }
-
-    private static String ossPath(Map<String, Object> row) {
-        Object raw = row == null ? null : row.get("ossPath");
-        return raw == null ? null : String.valueOf(raw);
     }
 
     private static String sanitizeFileName(String raw) {

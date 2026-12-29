@@ -18,7 +18,8 @@ public class FileRepository {
 
     private final JdbcTemplate jdbc;
 
-    private static final RowMapper<Map<String, Object>> MAPPER = (rs, i) -> {
+    /** Metadata only — never SELECT content_b64 for list/history paths. */
+    private static final RowMapper<Map<String, Object>> META_MAPPER = (rs, i) -> {
         Map<String, Object> m = new HashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("bizType", rs.getString("biz_type"));
@@ -28,27 +29,40 @@ public class FileRepository {
         m.put("contentType", rs.getString("content_type"));
         m.put("sizeBytes", rs.getLong("size_bytes"));
         m.put("storage", rs.getString("storage"));
-        m.put("ossPath", rs.getString("oss_path"));
         m.put("createdAt", rs.getTimestamp("created_at").toLocalDateTime());
         return m;
     };
+
+    private static final RowMapper<Map<String, Object>> FULL_MAPPER = (rs, i) -> {
+        Map<String, Object> m = META_MAPPER.mapRow(rs, i);
+        if (m != null) {
+            m.put("contentB64", rs.getString("content_b64"));
+        }
+        return m;
+    };
+
+    private static final String META_COLS =
+            "id, biz_type, biz_id, file_name, content_type, size_bytes, storage, created_at";
 
     public FileRepository(JdbcTemplate modelJdbcTemplate) {
         this.jdbc = modelJdbcTemplate;
     }
 
     public Map<String, Object> findById(long id) {
-        List<Map<String, Object>> list = jdbc.query("SELECT * FROM zs_file WHERE id=?", MAPPER, id);
+        List<Map<String, Object>> list = jdbc.query(
+                "SELECT " + META_COLS + ", content_b64 FROM zs_file WHERE id=?",
+                FULL_MAPPER, id);
         return list.isEmpty() ? null : list.get(0);
     }
 
+    /** Insert file body as base64 in DB (all biz types). */
     public long insert(String bizType, Long bizId, String fileName, String contentType,
-                       long sizeBytes, String ossPath) {
+                       long sizeBytes, String contentB64) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO zs_file (biz_type, biz_id, file_name, content_type, size_bytes, storage, oss_path) "
-                            + "VALUES (?,?,?,?,?,'OSS',?)",
+                    "INSERT INTO zs_file (biz_type, biz_id, file_name, content_type, size_bytes, storage, content_b64) "
+                            + "VALUES (?,?,?,?,?,'DB',?)",
                     Statement.RETURN_GENERATED_KEYS
             );
             ps.setString(1, bizType);
@@ -60,7 +74,7 @@ public class FileRepository {
             ps.setString(3, fileName);
             ps.setString(4, contentType);
             ps.setLong(5, sizeBytes);
-            ps.setString(6, ossPath);
+            ps.setString(6, contentB64);
             return ps;
         }, keyHolder);
         Number key = keyHolder.getKey();
@@ -73,7 +87,7 @@ public class FileRepository {
 
     /**
      * List files belonging to a set of business ids (e.g. chat message ids).
-     * Ordered by id so attachments keep their upload order.
+     * Ordered by id so attachments keep their upload order. No content_b64.
      */
     public List<Map<String, Object>> listByBiz(String bizType, List<Long> bizIds) {
         if (bizIds == null || bizIds.isEmpty()) return new ArrayList<>();
@@ -82,16 +96,11 @@ public class FileRepository {
         args.add(bizType);
         args.addAll(bizIds);
         return jdbc.query(
-                "SELECT * FROM zs_file WHERE biz_type=? AND biz_id IN (" + marks + ") ORDER BY id ASC",
-                MAPPER, args.toArray()
+                "SELECT " + META_COLS + " FROM zs_file WHERE biz_type=? AND biz_id IN (" + marks + ") ORDER BY id ASC",
+                META_MAPPER, args.toArray()
         );
     }
 
-    /**
-     * Atomically move a chat upload from its owner (CHAT_UPLOAD/userId) to a
-     * persisted chat message (CHAT_MESSAGE/messageId). Returns 1 only for the
-     * caller that won the claim.
-     */
     public int claimForChatMessage(long id, long userId, long messageId) {
         return jdbc.update(
                 "UPDATE zs_file SET biz_type='CHAT_MESSAGE', biz_id=? "

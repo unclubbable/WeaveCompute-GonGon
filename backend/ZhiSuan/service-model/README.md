@@ -54,9 +54,9 @@
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/model/v1/chat/completions` | Bearer zs-；成功返回上游形态 JSON；扣费走 bill |
+| POST | `/api/model/v1/chat/completions` | Bearer zs-；`stream=false` 返回上游 JSON；`stream=true` 返回 OpenAI SSE；扣费走 bill |
 
-联调：渠道 `protocol=mock`（或 `baseUrl=mock://local`）可假桩；`application-local.yml` 配 `zhishuan.bill.*` 与 bill 内部口令一致。B 端 `stream=true` 暂不支持。
+联调：渠道 `protocol=mock`（或 `baseUrl=mock://local`）可假桩；`application-local.yml` 配 `zhishuan.bill.*` 与 bill 内部口令一致。开放 API 支持 `stream=true`（SSE）。
 
 ## C 端问答（用户 JWT + WebSocket）
 

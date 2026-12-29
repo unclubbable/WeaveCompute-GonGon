@@ -50,7 +50,6 @@ class SupplyAdminServiceEvictTest {
                 mock(ChannelKeyRepository.class),
                 mock(CatalogRepository.class),
                 mock(ModelRouteRepository.class),
-                mock(OssObjectStore.class),
                 plazaCatalogCache
         );
     }
